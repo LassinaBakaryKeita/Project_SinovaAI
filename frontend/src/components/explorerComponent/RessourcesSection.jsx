@@ -451,9 +451,9 @@ function ResourceCard({ data, onOpen }) {
                                 </svg>
                                 <span>{Math.round(data.popularity)}%</span>
                                 <span className="resource-meta-tooltip">
-                                    Score de pertinence SinovaAI
+                                    Pertinence SinovaAI
                                     <span className="resource-meta-tooltip-desc">
-                                        Basé sur la pertinence du contenu par rapport à votre recherche
+                                        Basé sur la pertinence du contenu
                                     </span>
                                 </span>
                             </div>
