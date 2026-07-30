@@ -64,12 +64,6 @@ const SinovaIcon = () => (
     </svg>
 );
 
-const BulbIcon = () => (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
-    </svg>
-);
-
 const RESOURCE_TYPE_COLORS = {
     "Vidéo": "#EE634E",
     "Documentation officielle": "#35E4FD",
@@ -455,7 +449,13 @@ function ResourceCard({ data, onOpen }) {
                                         strokeLinejoin="round"
                                     />
                                 </svg>
-                                <span>{Math.round(data.popularity)}% populaire</span>
+                                <span>{Math.round(data.popularity)}%</span>
+                                <span className="resource-meta-tooltip">
+                                    Score de pertinence SinovaAI
+                                    <span className="resource-meta-tooltip-desc">
+                                        Basé sur la pertinence du contenu par rapport à votre recherche
+                                    </span>
+                                </span>
                             </div>
                         )}
                 </div>
@@ -478,13 +478,6 @@ export default function ResourcesSection({
     searchQuery,
     onGeneratePersonalized
 }) {
-    // ✅ "mode" est maintenant piloté UNIQUEMENT par une action explicite
-    // de l'utilisateur (clic sur un toggle, ou fin d'une recherche
-    // personnalisée). On ne le fait plus dépendre de l'état ambiant
-    // (resources/error déjà présents en mémoire), ce qui provoquait le
-    // blocage : cliquer sur "Recherche personnalisée" alors que d'anciens
-    // résultats ou une ancienne erreur traînaient encore faisait rebondir
-    // immédiatement vers "Explorer" avant même que le formulaire s'affiche.
     const [mode, setMode] = useState("explorer");
     const navigate = useNavigate();
 
@@ -510,10 +503,6 @@ export default function ResourcesSection({
         console.warn("Aucune URL disponible pour cette ressource:", resource);
     }
 
-    // ✅ On bascule vers "explorer" explicitement une fois la recherche
-    // personnalisée terminée (succès OU échec), pour afficher le résultat.
-    // Cette bascule est déclenchée par l'action elle-même, pas par un
-    // effet qui observe l'état — donc plus de blocage au clic suivant.
     const handleGenerate = async (formData) => {
         try {
             await onGeneratePersonalized(formData);

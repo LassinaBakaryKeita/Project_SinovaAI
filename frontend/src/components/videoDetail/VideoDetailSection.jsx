@@ -112,13 +112,6 @@ export default function VideoDetailSection() {
   }, [messages]);
 
   // ✅ Enregistre le temps de visionnage par petits paquets réguliers
-  // (toutes les 20s) pendant que la page est ouverte, PLUS un dernier envoi
-  // du reliquat à la sortie. L'ancienne version n'envoyait qu'à la sortie
-  // via le nettoyage du useEffect — mais ce nettoyage ne se déclenche
-  // jamais si l'utilisateur ferme l'onglet ou recharge la page (F5),
-  // laissant tempsPasse/tempsVisionnage à 0 dans ce cas. Le heartbeat
-  // corrige ça : même sans sortie "propre", l'essentiel du temps est déjà
-  // enregistré par les envois périodiques précédents.
   useEffect(() => {
     let lastSentAt = Date.now();
 
@@ -136,13 +129,10 @@ export default function VideoDetailSection() {
       });
     };
 
-    // Envoi périodique toutes les 20 secondes pendant le visionnage.
     const intervalId = setInterval(sendElapsed, 20000);
 
     return () => {
       clearInterval(intervalId);
-      // Dernier envoi du reliquat (temps écoulé depuis le dernier heartbeat)
-      // au moment où l'utilisateur quitte la page via la navigation interne.
       sendElapsed();
     };
   }, [id, BASE_URL]);
@@ -309,9 +299,20 @@ export default function VideoDetailSection() {
               </span>
             </div>
 
+            {/* ============================================================
+                BLOC POPULARITÉ - CORRIGÉ AVEC TOOLTIP
+            ============================================================ */}
             <div className="video-popularity">
               <span className="video-popularity-value">{videoData.popularity || 0}%</span>
-              <span className="video-popularity-label">Score popularité</span>
+              <span className="video-popularity-label">Score d'engagement</span>
+              <span className="video-popularity-tooltip">
+                ⓘ
+                <span className="video-popularity-tooltip-text">
+                  <strong>Score d'engagement</strong>
+                  Mesure la popularité de la vidéo sur YouTube
+                  <span className="hint">• Basé sur les vues, likes et commentaires</span>
+                </span>
+              </span>
             </div>
 
             <div className="video-description-wrapper">

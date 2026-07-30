@@ -45,7 +45,7 @@ async function isComputerScienceQuery(query) {
         "if", "else", "switch", "exception", "thread",
         "process", "pointer", "reference", "memory",
         "compiler", "interpreter", "syntax", "runtime",
-        "debugging", "bug",
+        "debugging", "bug", "html", "css",
         "callback", "promise", "async", "await",
         "closure", "event loop",
         "frontend", "backend", "fullstack", "api", "rest",

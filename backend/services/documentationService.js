@@ -17,7 +17,7 @@ class DocumentationService {
         try {
           
             // Découpage de la recherche
-   
+
             const mots = query
                 .trim()
                 .toLowerCase()

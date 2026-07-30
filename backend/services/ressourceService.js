@@ -64,7 +64,7 @@ class RessourceService {
             if (searchVideos && searchVideos.length > 0) {
                 const ids = searchVideos.map(video => video.id.videoId);
                 videos = await YoutubeService.getVideoDetails(ids);
-                // ⚠️ Le classement de pertinence reste basé sur la requête
+                //  Le classement de pertinence reste basé sur la requête
                 // ORIGINALE de l'utilisateur (pas la version enrichie) :
                 // c'est elle qui doit apparaître dans le titre/la description
                 // pour qu'une vidéo soit jugée pertinente.
