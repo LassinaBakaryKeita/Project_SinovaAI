@@ -22,8 +22,8 @@ passport.use(
 );
 
 // serializeUser / deserializeUser ne servent qu'avec session: true.
-// Comme tu utilises session: false partout, ces deux fonctions
-// ne sont jamais appelées — mais on les garde pour éviter
+// Comme on utilise session: false partout, ces deux fonctions
+// ne sont jamais appelées mais on les garde pour éviter
 // un warning Passport au démarrage.
 passport.serializeUser((user, done) => {
     done(null, user);

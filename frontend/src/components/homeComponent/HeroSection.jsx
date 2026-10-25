@@ -18,7 +18,7 @@ import brain from '../../assets/image-titre/brain.png';
 const TECH_LOGOS = [
   { name: 'Python', logo: python },
   { name: 'JavaScript', logo: javascript },
-  { name: 'TypeScript', logo:  typescript },
+  { name: 'TypeScript', logo: typescript },
   { name: 'React', logo: react },
   { name: 'Node.js', logo: nodejs },
   { name: 'Django', logo: django },
@@ -26,7 +26,7 @@ const TECH_LOGOS = [
   { name: 'PostgreSQL', logo: postgresql },
   { name: 'MongoDB', logo: mongodb },
   { name: 'HTML', logo: html },
-  { name: 'CSS', logo: css},
+  { name: 'CSS', logo: css },
   { name: 'Java', logo: java },
 ];
 
@@ -103,19 +103,6 @@ function DemoVideoModal({ onClose }) {
         </button>
 
         <div className="sinova-demo-modal-video-wrapper">
-          {/*
-            ✅ Format "embed" obligatoire pour qu'une vidéo YouTube puisse
-            s'afficher dans une iframe sur un autre site. Le lien classique
-            "/watch?v=..." est bloqué par YouTube (X-Frame-Options) et
-            provoque exactement l'erreur "Firefox ne peut pas ouvrir cette
-            page" que tu observais.
-
-            Pour extraire l'URL embed à partir d'un lien classique :
-            https://www.youtube.com/watch?v=ID_VIDEO&t=73s
-                                          ^^^^^^^^^      ^^
-            devient :
-            https://www.youtube.com/embed/ID_VIDEO?start=73
-          */}
           <iframe
             src="https://www.youtube.com/embed/MvI80_7sn2Q?start=73"
             title="Démo SinovaAI"
@@ -156,7 +143,7 @@ export default function HeroSection() {
     <section className="sinova-hero">
       <div className="sinova-hero-container">
         <h1 className="sinova-hero-title">
-          Apprenez les langages  informatiques <img src={brain} alt="brain" className='img-brain'/> plus intelligemment avec l'IA
+          Apprenez les langages  informatiques <img src={brain} alt="brain" className='img-brain' /> plus intelligemment avec l'IA
         </h1>
 
         <p className="sinova-hero-subtitle">

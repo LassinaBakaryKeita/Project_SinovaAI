@@ -9,10 +9,10 @@ import TestimonialSection from '../components/homeComponent/TestimonialSection';
 export default function Home() {
   return (
     <>
-  
-      <HeroSection/>
-      <MarketingSection/>
-      <HowItWorks/>
+
+      <HeroSection />
+      <MarketingSection />
+      <HowItWorks />
       <FeaturesSection />
       <TestimonialSection />
 

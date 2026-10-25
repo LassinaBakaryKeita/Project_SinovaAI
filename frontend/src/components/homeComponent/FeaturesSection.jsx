@@ -12,7 +12,7 @@ const ROWS = [
     title: "Apprentissage personnalisé par l'IA",
     description:
       "Définissez votre niveau, vos objectifs et votre disponibilité. Sinova AI construit automatiquement un parcours d'apprentissage adapté à votre profil.",
-    image: line1, 
+    image: line1,
     icon: (
       <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
         <circle cx="11" cy="8" r="4" stroke="white" strokeWidth="1.8" />

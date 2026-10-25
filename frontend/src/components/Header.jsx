@@ -106,9 +106,8 @@ export default function Header() {
               key={link.to}
               to={link.to}
               onClick={(e) => handleNavClick(e, link)}
-              className={`sinova-nav-link ${
-                location.pathname === link.to ? "active" : ""
-              }`}
+              className={`sinova-nav-link ${location.pathname === link.to ? "active" : ""
+                }`}
             >
               {link.label}
             </Link>

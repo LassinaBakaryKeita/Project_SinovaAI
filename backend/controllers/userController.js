@@ -7,7 +7,7 @@ const recommendationService = require("../services/recommendationService");
 const YoutubeService = require("../services/youtubeService");
 const DocumentationService = require("../services/documentationService");
 const GeminiService = require("../services/geminiService");
-const TrackingService = require("../services/trackingService"); 
+const TrackingService = require("../services/trackingService");
 
 // Génère un token JWT pour l'utilisateur
 const createToken = (id) => {
@@ -387,9 +387,6 @@ module.exports.getVideoDetails = async (req, res) => {
 
         //  Score de popularité RÉEL, calculé à partir des vraies
         // statistiques YouTube (vues/likes/commentaires) de cette vidéo,
-        // avec la même méthode que celle utilisée pour classer les
-        // résultats de recherche — au lieu de la valeur fixe "85" utilisée
-        // jusqu'ici, qui ne reflétait rien de réel.
         const popularityScore = recommendationService.calculateEngagementScore(video);
 
         const videoData = {

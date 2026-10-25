@@ -6,9 +6,9 @@ import RessourcesSection from "../components/explorerComponent/RessourcesSection
 
 export default function Explorer() {
 
-  // ================================
+  
   // Etat de la recherche - AVEC PERSISTANCE
-  // ================================
+
 
   const [query, setQuery] = useState(() => {
     return localStorage.getItem('explorer_query') || "";
@@ -26,9 +26,8 @@ export default function Explorer() {
 
   const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
 
-  // ================================
-  // GARDE ANTI RACE-CONDITION
-  // ================================
+
+  /* GARDE ANTI RACE-CONDITION */
   // On garde une trace de "quelle requête est la plus récente".
   // Toute réponse qui arrive alors qu'elle n'est plus la plus récente
   // est simplement ignorée : elle ne peut plus écraser un résultat
@@ -36,9 +35,9 @@ export default function Explorer() {
   const requestIdRef = useRef(0);
   const abortControllerRef = useRef(null);
 
-  // ================================
-  // Sauvegarder l'état dans localStorage
-  // ================================
+
+  /* Sauvegarder l'état dans localStorage*/
+  
   useEffect(() => {
     localStorage.setItem('explorer_query', query);
   }, [query]);
@@ -51,9 +50,9 @@ export default function Explorer() {
     localStorage.setItem('explorer_error', error);
   }, [error]);
 
-  // ================================
-  // Nettoyage à la destruction du composant
-  // ================================
+ 
+  /* Nettoyage à la destruction du composant */
+
   useEffect(() => {
     return () => {
       if (abortControllerRef.current) {
@@ -62,10 +61,8 @@ export default function Explorer() {
     };
   }, []);
 
-  // ================================
-  // Effectuer la recherche classique
-  // ================================
 
+  /* Effectuer la recherche classique */ 
   // overrideQuery permet de forcer une valeur précise (ex: clic sur un tag)
   // sans dépendre de l'état React `query`, qui peut ne pas être encore
   // synchronisé au moment de l'appel (closure figée).
@@ -103,7 +100,7 @@ export default function Explorer() {
 
     } catch (error) {
       // Requête annulée volontairement (nouvelle recherche lancée) : on ignore.
-      // ✅ On ne peut pas utiliser axios.isCancel() ici : `axios` est en
+      // On ne peut pas utiliser axios.isCancel() ici : `axios` est en
       // réalité axiosClient (une instance créée via axios.create()), qui ne
       // possède pas cette méthode statique. Ça causait un crash en
       // production ("np.isCancel is not a function"). error.name et
@@ -144,10 +141,8 @@ export default function Explorer() {
     }
   };
 
-  // ================================
-  // Effectuer la recherche personnalisée
-  // ================================
 
+  // Effectuer la recherche personnalisée
   const effectuerRecherchePersonnalisee = async (formData) => {
     if (loading) return;
 
@@ -163,7 +158,7 @@ export default function Explorer() {
       setLoading(true);
       setError("");
 
-      console.log("📤 Envoi des données personnalisées:", formData);
+      console.log("Envoi des données personnalisées:", formData);
 
       const response = await axios.post(
         `${BASE_URL}/api/user/effectuerRecherchePersonnalisee`,
@@ -185,7 +180,7 @@ export default function Explorer() {
 
       if (currentRequestId !== requestIdRef.current) return;
 
-      console.log('✅ Ressources personnalisées reçues:', response.data);
+      console.log('Ressources personnalisées reçues:', response.data);
       setResources(response.data);
       setError("");
       setQuery(formData.query);
@@ -197,7 +192,7 @@ export default function Explorer() {
 
       if (currentRequestId !== requestIdRef.current) return;
 
-      console.error("❌ Erreur lors de la recherche personnalisée:", error);
+      console.error("Erreur lors de la recherche personnalisée:", error);
 
       if (error.response) {
         const errorMessage = error.response.data?.message;
@@ -227,9 +222,8 @@ export default function Explorer() {
     }
   };
 
-  // ================================
+
   // Fonction pour réinitialiser la recherche
-  // ================================
   const resetSearch = () => {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();

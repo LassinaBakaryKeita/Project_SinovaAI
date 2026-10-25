@@ -145,9 +145,11 @@
 .sinova-burger span.open:nth-child(1) {
   transform: translateY(7px) rotate(45deg);
 }
+
 .sinova-burger span.open:nth-child(2) {
   opacity: 0;
 }
+
 .sinova-burger span.open:nth-child(3) {
   transform: translateY(-7px) rotate(-45deg);
 }
@@ -197,9 +199,11 @@
   .sinova-navbar {
     display: none;
   }
+
   .sinova-btn-auth:not(.mobile) {
     display: none;
   }
+
   .sinova-burger {
     display: flex;
   }
@@ -209,9 +213,11 @@
   .sinova-header-wrap {
     padding: 16px;
   }
+
   .sinova-header {
     padding: 8px 8px 8px 16px;
   }
+
   .sinova-logo-text {
     font-size: 1.05rem;
   }

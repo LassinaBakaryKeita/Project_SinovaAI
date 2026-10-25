@@ -130,7 +130,7 @@ export default function ChatMainSection() {
         }
       );
 
-      const assistantReply = response.data.message || 
+      const assistantReply = response.data.message ||
         "Je n'ai pas pu traiter votre question. Veuillez réessayer.";
 
       setMessages((prev) => [
@@ -143,12 +143,12 @@ export default function ChatMainSection() {
 
     } catch (error) {
       console.error("Erreur lors de l'appel à l'assistant:", error);
-      
+
       let errorMessage = "Désolé, une erreur est survenue. Veuillez réessayer plus tard.";
-      
+
       if (error.response) {
         errorMessage = error.response.data?.message || errorMessage;
-        
+
         if (error.response.status === 500) {
           errorMessage = "Le serveur rencontre un problème. Veuillez réessayer plus tard.";
         }
@@ -197,10 +197,10 @@ export default function ChatMainSection() {
 
       <div className="chat-quick-prompts">
         {QUICK_PROMPTS.map((p) => (
-          <button 
-            key={p.label} 
-            className="chat-quick-prompt-btn" 
-            type="button" 
+          <button
+            key={p.label}
+            className="chat-quick-prompt-btn"
+            type="button"
             onClick={() => send(p.label)}
             disabled={isLoading}
           >
@@ -267,10 +267,10 @@ export default function ChatMainSection() {
           className="chat-input"
           disabled={isLoading}
         />
-        <button 
-          className="chat-send-btn" 
-          type="button" 
-          aria-label="Envoyer" 
+        <button
+          className="chat-send-btn"
+          type="button"
+          aria-label="Envoyer"
           onClick={() => send(input)}
           disabled={isLoading || !input.trim()}
         >

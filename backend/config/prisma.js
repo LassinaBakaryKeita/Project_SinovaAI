@@ -1,6 +1,6 @@
 const { PrismaClient } = require("@prisma/client");
 
-// Singleton Prisma — évite d'ouvrir trop de connexions
+// Singleton Prisma : évite d'ouvrir trop de connexions
 // entre les invocations serverless Vercel (cold starts).
 const globalForPrisma = global;
 const prisma = globalForPrisma.prisma ?? new PrismaClient();

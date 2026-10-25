@@ -245,7 +245,7 @@ export default function ConnexionSection() {
 
   };
 
-    return (
+  return (
     <div className="connexion-section">
 
       <button
@@ -410,8 +410,8 @@ export default function ConnexionSection() {
             loading
               ? "Chargement..."
               : mode === "signup"
-              ? "Créer mon compte"
-              : "Se connecter"
+                ? "Créer mon compte"
+                : "Se connecter"
           }
 
           {

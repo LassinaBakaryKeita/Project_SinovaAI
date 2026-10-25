@@ -16,7 +16,7 @@ router.get(
     passport.authenticate("google", {
         scope: ["profile", "email"],
         session: false //  évite toute dépendance à express-session (MemoryStore),
-                        // incompatible avec le côté stateless de Vercel serverless
+        // incompatible avec le côté stateless de Vercel serverless
     })
 );
 
@@ -36,7 +36,7 @@ router.post("/seDeconnecter", userController.seDeconnecter);
 
 // Ressources
 //  requireAuth : ces routes ne sont atteignables que via /explorer,
-// déjà protégée côté frontend — donc pas de risque de casser un accès
+// déjà protégée côté frontend donc pas de risque de casser un accès
 // public en l'exigeant ici aussi.
 router.get("/effectuerRecherche", requireAuth, userController.effectuerRecherche);
 router.post("/effectuerRecherchePersonnalisee", requireAuth, userController.effectuerRecherchePersonnalisee);

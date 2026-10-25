@@ -6,7 +6,7 @@ require("dotenv").config();
 class GeminiService {
   constructor() {
     this.apiKey = process.env.GEMINI_API_KEY;
-    
+
     if (!this.apiKey) {
       throw new Error("GEMINI_API_KEY manquante dans les variables d'environnement");
     }
@@ -15,7 +15,7 @@ class GeminiService {
 
     // Deux modèles utilisés : le principal (qualité) et un de secours (quota plus large)
     this.models = ["gemini-3.5-flash", "gemini-3.1-flash-lite"];
-    
+
     this.defaultConfig = {
       temperature: 0.7,
       topP: 0.95,

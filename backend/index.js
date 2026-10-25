@@ -18,8 +18,8 @@ connectDB();
 
 // Middlewares
 app.use(cors());
-
 app.use(express.json());
+
 
 // Configuration de la session utilisée par Passport
 /*app.use(
@@ -29,6 +29,7 @@ app.use(express.json());
         saveUninitialized: false
     })
 );*/
+
 
 // Initialisation de Passport
 app.use(passport.initialize());
@@ -45,10 +46,10 @@ app.use("/api/user", userRoutes);
 
 
 
-// Démarrage du serveur
+/* Démarrage du serveur
 app.listen(PORT, () => {
     console.log(`Server is running on http://localhost:${PORT}`);
-});
+});*/
 
 
 

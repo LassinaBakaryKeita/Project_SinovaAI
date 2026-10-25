@@ -19,7 +19,7 @@ function extractUserId(req) {
 
 //  requireAuth : bloque la requête (401) si aucun token valide n'est fourni.
 // À utiliser sur les routes qui nécessitent obligatoirement d'être connecté
-// (ex: effectuerRecherche, effectuerRecherchePersonnalisee — atteintes
+// (ex: effectuerRecherche, effectuerRecherchePersonnalisee sont atteintes
 // uniquement via la page /explorer, déjà protégée côté frontend).
 function requireAuth(req, res, next) {
   const userId = extractUserId(req);

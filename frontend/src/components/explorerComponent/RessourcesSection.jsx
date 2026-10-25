@@ -38,29 +38,29 @@ const SOURCE_ICON = {
 
 const SearchIcon = () => (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="11" cy="11" r="8"/>
-        <path d="M21 21l-4.35-4.35"/>
+        <circle cx="11" cy="11" r="8" />
+        <path d="M21 21l-4.35-4.35" />
     </svg>
 );
 
 const TechnologyIcon = () => (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <polyline points="16 18 22 12 16 6"/>
-        <polyline points="8 6 2 12 8 18"/>
+        <polyline points="16 18 22 12 16 6" />
+        <polyline points="8 6 2 12 8 18" />
     </svg>
 );
 
 const SpellIcon = () => (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 20h9"/>
-        <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+        <path d="M12 20h9" />
+        <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
     </svg>
 );
 
 const SinovaIcon = () => (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2z"/>
-        <circle cx="12" cy="12" r="2" fill="currentColor"/>
+        <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2z" />
+        <circle cx="12" cy="12" r="2" fill="currentColor" />
     </svg>
 );
 
@@ -236,27 +236,27 @@ function WelcomeSection() {
                     <circle cx="60" cy="60" r="50" fill="rgba(53, 228, 253, 0.05)" />
                     <circle cx="60" cy="60" r="35" fill="rgba(53, 228, 253, 0.08)" />
                     <circle cx="60" cy="60" r="20" fill="rgba(53, 228, 253, 0.12)" />
-                    
+
                     <path d="M45 50L60 40L75 50V70L60 80L45 70V50Z" stroke="#35E4FD" strokeWidth="2" fill="rgba(53, 228, 253, 0.05)" />
                     <path d="M50 55L60 48L70 55V67L60 74L50 67V55Z" stroke="#35E4FD" strokeWidth="1.5" fill="rgba(53, 228, 253, 0.08)" />
-                    
+
                     <circle cx="60" cy="60" r="3" fill="#35E4FD" opacity="0.6" />
-                    
+
                     <path d="M35 65L40 60L45 65" stroke="#35E4FD" strokeWidth="1.5" strokeLinecap="round" />
                     <path d="M75 65L80 60L85 65" stroke="#35E4FD" strokeWidth="1.5" strokeLinecap="round" />
-                    
+
                     <circle cx="55" cy="55" r="2" fill="#35E4FD" opacity="0.3" />
                     <circle cx="65" cy="55" r="2" fill="#35E4FD" opacity="0.3" />
                     <circle cx="60" cy="65" r="1.5" fill="#35E4FD" opacity="0.2" />
                 </svg>
             </div>
-            
+
             <h2 className="welcome-title">Découvrez les meilleures ressources pour apprendre</h2>
             <p className="welcome-description">
                 Explorez une sélection de vidéos YouTube et documentations officielles,
                 soigneusement choisies par SinovaAI pour vous aider à maîtriser vos technologies préférées.
             </p>
-            
+
             <div className="welcome-examples">
                 <span className="welcome-examples-label">Essayez :</span>
                 {exampleSearches.map((tech, index) => (
@@ -295,23 +295,23 @@ function NoResultsSection({ searchQuery, errorMessage }) {
                 <svg width="100" height="100" viewBox="0 0 100 100" fill="none">
                     <circle cx="50" cy="50" r="40" fill="rgba(255, 255, 255, 0.03)" stroke="rgba(255, 255, 255, 0.06)" strokeWidth="1.5" />
                     <circle cx="50" cy="50" r="28" fill="rgba(255, 255, 255, 0.03)" stroke="rgba(255, 255, 255, 0.06)" strokeWidth="1.5" strokeDasharray="4 4" />
-                    
+
                     <path d="M35 35L45 45" stroke="#9698b4" strokeWidth="2" strokeLinecap="round" />
                     <path d="M55 55L65 65" stroke="#9698b4" strokeWidth="2" strokeLinecap="round" />
                     <circle cx="50" cy="50" r="15" stroke="#9698b4" strokeWidth="2" />
                     <path d="M61 61L68 68" stroke="#9698b4" strokeWidth="2" strokeLinecap="round" />
-                    
+
                     <circle cx="45" cy="45" r="2" fill="#9698b4" opacity="0.3" />
                     <circle cx="55" cy="45" r="2" fill="#9698b4" opacity="0.3" />
                     <circle cx="50" cy="52" r="1.5" fill="#9698b4" opacity="0.2" />
                 </svg>
             </div>
-            
+
             <h3 className="no-results-title">Aucun résultat trouvé</h3>
             <p className="no-results-description">
                 {errorMessage || `Nous n'avons pas trouvé de ressources pour « ${searchQuery} ».`}
             </p>
-            
+
             <ul className="no-results-suggestions">
                 {suggestions.map((suggestion, index) => (
                     <li key={index} className="suggestion-item">
@@ -335,7 +335,7 @@ function ResourceCard({ data, onOpen }) {
         >
             <div className="resource-thumb-wrap">
                 <Thumbnail thumbnail={data.thumbnail} />
-                
+
                 <div className="resource-level-badge">
                     <span
                         className="resource-level-dot"
@@ -375,9 +375,8 @@ function ResourceCard({ data, onOpen }) {
                 <h3 className="resource-title">{data.title}</h3>
 
                 <p
-                    className={`resource-description ${
-                        expanded ? "expanded" : ""
-                    }`}
+                    className={`resource-description ${expanded ? "expanded" : ""
+                        }`}
                 >
                     {data.description}
                 </p>
@@ -482,9 +481,9 @@ export default function ResourcesSection({
     const navigate = useNavigate();
 
     function handleOpenResource(resource) {
-        const isVideo = resource.source === "YouTube" || 
-                       resource.resourceType === "Vidéo" ||
-                       resource.resourceType?.includes("Vidéo");
+        const isVideo = resource.source === "YouTube" ||
+            resource.resourceType === "Vidéo" ||
+            resource.resourceType?.includes("Vidéo");
 
         if (isVideo && resource.id) {
             navigate(`/video-detail/${resource.id}`);
@@ -515,17 +514,15 @@ export default function ResourcesSection({
         <section className="resources-section">
             <div className="resources-toggle">
                 <button
-                    className={`resources-toggle-btn ${
-                        mode === "explorer" ? "active-white" : ""
-                    }`}
+                    className={`resources-toggle-btn ${mode === "explorer" ? "active-white" : ""
+                        }`}
                     onClick={() => setMode("explorer")}
                 >
                     Explorer
                 </button>
                 <button
-                    className={`resources-toggle-btn ${
-                        mode === "personalize" ? "active-accent" : ""
-                    }`}
+                    className={`resources-toggle-btn ${mode === "personalize" ? "active-accent" : ""
+                        }`}
                     onClick={() => setMode("personalize")}
                 >
                     Recherche personnalisée
@@ -553,8 +550,8 @@ export default function ResourcesSection({
                     )}
 
                     {!loading && error && (
-                        <NoResultsSection 
-                            searchQuery={searchQuery || "votre recherche"} 
+                        <NoResultsSection
+                            searchQuery={searchQuery || "votre recherche"}
                             errorMessage={error}
                         />
                     )}
@@ -587,7 +584,7 @@ export default function ResourcesSection({
                         !error &&
                         resources.length === 0 &&
                         searchQuery && (
-                            <NoResultsSection 
+                            <NoResultsSection
                                 searchQuery={searchQuery}
                                 errorMessage={`Aucune ressource trouvée pour « ${searchQuery} ».`}
                             />

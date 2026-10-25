@@ -86,10 +86,10 @@ export default function PersonalizeForm({ onGenerate }) {
             <label>Objectif</label>
             <div className="chip-row">
               {OBJECTIVES.map((o) => (
-                <Chip 
-                  key={o} 
-                  label={o} 
-                  active={objectives.includes(o)} 
+                <Chip
+                  key={o}
+                  label={o}
+                  active={objectives.includes(o)}
                   onClick={() => !isLoading && toggleMulti(objectives, setObjectives, o)}
                 />
               ))}
@@ -98,8 +98,8 @@ export default function PersonalizeForm({ onGenerate }) {
 
           <div className="personalize-field">
             <label>Disponibilité quotidienne</label>
-            <select 
-              value={availability} 
+            <select
+              value={availability}
               onChange={(e) => setAvailability(e.target.value)}
               disabled={isLoading}
             >
@@ -113,8 +113,8 @@ export default function PersonalizeForm({ onGenerate }) {
 
           <div className="personalize-field">
             <label>Langue</label>
-            <select 
-              value={language} 
+            <select
+              value={language}
               onChange={(e) => setLanguage(e.target.value)}
               disabled={isLoading}
             >
@@ -132,10 +132,10 @@ export default function PersonalizeForm({ onGenerate }) {
             <label>Niveau</label>
             <div className="chip-row">
               {LEVELS.map((l) => (
-                <Chip 
-                  key={l} 
-                  label={l} 
-                  active={level === l} 
+                <Chip
+                  key={l}
+                  label={l}
+                  active={level === l}
                   onClick={() => !isLoading && setLevel(level === l ? null : l)}
                 />
               ))}
@@ -146,10 +146,10 @@ export default function PersonalizeForm({ onGenerate }) {
             <label>Style d'apprentissage</label>
             <div className="chip-row">
               {STYLES.map((s) => (
-                <Chip 
-                  key={s} 
-                  label={s} 
-                  active={styles.includes(s)} 
+                <Chip
+                  key={s}
+                  label={s}
+                  active={styles.includes(s)}
                   onClick={() => !isLoading && toggleMulti(styles, setStyles, s)}
                 />
               ))}
@@ -164,9 +164,9 @@ export default function PersonalizeForm({ onGenerate }) {
         </p>
       )}
 
-      <button 
-        type="button" 
-        className="personalize-submit-btn" 
+      <button
+        type="button"
+        className="personalize-submit-btn"
         onClick={handleSubmit}
         disabled={isLoading}
         style={{

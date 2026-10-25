@@ -8,14 +8,14 @@ class DocumentationService {
      * @returns {Promise<Array>} - Liste des technologies trouvées
      */
     async findTechnology(query) {
-      
+
         // Vérification de la requête
         if (!query || !query.trim()) {
             return [];
         }
 
         try {
-          
+
             // Découpage de la recherche
 
             const mots = query
@@ -28,7 +28,7 @@ class DocumentationService {
                 return [];
             }
 
-            
+
             // Recherche optimisée avec Prisma
             // On recherche toutes les technologies dont le slug correspond à un des mots
             const technologies = await prisma.technology.findMany({
@@ -40,7 +40,7 @@ class DocumentationService {
                 }
             });
 
-           
+
             // Si aucune technologie exacte n'est trouvée,
             // on essaie une recherche plus flexible
             if (technologies.length === 0) {
@@ -65,7 +65,7 @@ class DocumentationService {
                 return [...uniqueTechnologies.values()];
             }
 
-            
+
             // Résultat final (sans doublons)
             const uniqueTechnologies = new Map();
             for (const tech of technologies) {
