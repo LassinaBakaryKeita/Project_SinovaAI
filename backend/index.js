@@ -46,10 +46,15 @@ app.use("/api/user", userRoutes);
 
 
 
-/* Démarrage du serveur
-app.listen(PORT, () => {
-    console.log(`Server is running on http://localhost:${PORT}`);
-});*/
+// Démarrage du serveur en local (si non déployé en Serverless)
+if (process.env.NODE_ENV !== "production") {
+    app.listen(PORT, () => {
+        console.log(`Server is running on http://localhost:${PORT}`);
+    });
+}
+
+module.exports = app;
+
 
 
 
