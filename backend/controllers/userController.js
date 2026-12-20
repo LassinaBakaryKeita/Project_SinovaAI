@@ -8,6 +8,7 @@ const YoutubeService = require("../services/youtubeService");
 const DocumentationService = require("../services/documentationService");
 const GeminiService = require("../services/geminiService");
 const TrackingService = require("../services/trackingService");
+const ConversationService = require("../services/conversationService");
 
 // Génère un token JWT pour l'utilisateur
 const createToken = (id) => {
@@ -431,9 +432,9 @@ module.exports.getVideoDetails = async (req, res) => {
 // Assistant IA pour une ressource spécifique (vidéo)
 module.exports.poserQuestionAssistantSinovaAIRessource = async (req, res) => {
     try {
-        const { videoId, message, videoData, sessionId, clientRequestId } = req.body;
+        const { videoId, message, videoData, sessionId, clientRequestId, conversationId } = req.body;
 
-        console.log("Question pour l'assistant ressource:", { videoId, message });
+        console.log("Question pour l'assistant ressource:", { videoId, conversationId, message });
 
         if (!videoId) {
             return res.status(400).json({
@@ -465,7 +466,56 @@ module.exports.poserQuestionAssistantSinovaAIRessource = async (req, res) => {
             }
         };
 
-        const aiResult = await GeminiService.poserQuestionSinovaAIRessourceWithMeta(video, message);
+        let conversation = null;
+        let history = [];
+
+        if (req.userId) {
+            conversation = await ConversationService.resolveOrCreateConversation({
+                userId: req.userId,
+                conversationId: conversationId ?? null,
+                assistantType: "RESOURCE",
+                youtubeVideoId: videoId,
+                videoData,
+                firstMessage: message
+            });
+
+            if (conversation) {
+                history = await ConversationService.getContextMessages(conversation.id);
+            }
+        }
+
+        const aiResult = await GeminiService.poserQuestionSinovaAIRessourceWithMeta(
+            video,
+            message,
+            history,
+            conversation?.summary || null
+        );
+
+        let persistedTitle = conversation?.title || null;
+        if (conversation) {
+            const persisted = await ConversationService.persistExchange({
+                conversationId: conversation.id,
+                userContent: message,
+                assistantContent: aiResult.text,
+                metadata: {
+                    model: aiResult.model,
+                    hasTranscript: aiResult.hasTranscript,
+                    source: "YouTube"
+                },
+                clientRequestId
+            });
+
+            if (persisted?.conversation?.title) {
+                persistedTitle = persisted.conversation.title;
+            }
+
+            // Résumé glissant asynchrone non bloquant pour les très longues conversations
+            ConversationService.maybeUpdateSummary({
+                conversationId: conversation.id,
+                summarizeFn: (older, prevSummary) =>
+                    GeminiService.summarizeConversation(older, prevSummary)
+            }).catch(() => {});
+        }
 
         //  Enregistre la question exacte, la réponse et les métadonnées
         // dans `ai_interaction` tout en incrémentant `user_activity.nombre_question_ia`
@@ -477,32 +527,38 @@ module.exports.poserQuestionAssistantSinovaAIRessource = async (req, res) => {
             videoData,
             question: message,
             response: aiResult.text,
-            sessionId,
+            sessionId: conversation ? String(conversation.id) : sessionId,
             metadata: {
                 model: aiResult.model,
                 hasTranscript: aiResult.hasTranscript,
-                source: "YouTube"
+                source: "YouTube",
+                conversationId: conversation?.id || null
             },
             clientRequestId
         });
 
         return res.status(200).json({
-            message: aiResult.text
+            message: aiResult.text,
+            conversationId: conversation?.id || null,
+            conversationTitle: persistedTitle
         });
 
     } catch (error) {
         console.error("Erreur poserQuestionAssistantSinovaAIRessource:", error);
-        return res.status(500).json({
-            message: "Erreur lors de la discussion avec l'assistant SinovaAI",
+        const status = error.statusCode || 500;
+        return res.status(status).json({
+            message: status === 500
+                ? "Erreur lors de la discussion avec l'assistant SinovaAI"
+                : error.message,
             error: error.message
         });
     }
 };
 
-// Assistant IA général (sans contexte de ressource)
+// Assistant IA général (Omsi — sans contexte de ressource)
 module.exports.poserQuestionAssistantSinovaAIGeneral = async (req, res) => {
     try {
-        const { query, sessionId, clientRequestId } = req.body;
+        const { query, sessionId, clientRequestId, conversationId } = req.body;
 
         if (!query || !query.trim()) {
             return res.status(400).json({
@@ -510,9 +566,52 @@ module.exports.poserQuestionAssistantSinovaAIGeneral = async (req, res) => {
             });
         }
 
-        console.log("Question pour l'assistant général:", query);
+        console.log("Question pour l'assistant général:", { conversationId, query });
 
-        const aiResult = await GeminiService.poserQuestionSinovaAIGeneralWithMeta(query);
+        let conversation = null;
+        let history = [];
+
+        if (req.userId) {
+            conversation = await ConversationService.resolveOrCreateConversation({
+                userId: req.userId,
+                conversationId: conversationId ?? null,
+                assistantType: "GENERAL",
+                firstMessage: query
+            });
+
+            if (conversation) {
+                history = await ConversationService.getContextMessages(conversation.id);
+            }
+        }
+
+        const aiResult = await GeminiService.poserQuestionSinovaAIGeneralWithMeta(
+            query,
+            history,
+            conversation?.summary || null
+        );
+
+        let persistedTitle = conversation?.title || null;
+        if (conversation) {
+            const persisted = await ConversationService.persistExchange({
+                conversationId: conversation.id,
+                userContent: query,
+                assistantContent: aiResult.text,
+                metadata: {
+                    model: aiResult.model
+                },
+                clientRequestId
+            });
+
+            if (persisted?.conversation?.title) {
+                persistedTitle = persisted.conversation.title;
+            }
+
+            ConversationService.maybeUpdateSummary({
+                conversationId: conversation.id,
+                summarizeFn: (older, prevSummary) =>
+                    GeminiService.summarizeConversation(older, prevSummary)
+            }).catch(() => {});
+        }
 
         // Enregistre la question exacte, la réponse et les métadonnées dans
         // `ai_interaction` (type GENERAL) si l'utilisateur est identifié.
@@ -520,21 +619,27 @@ module.exports.poserQuestionAssistantSinovaAIGeneral = async (req, res) => {
             userId: req.userId,
             question: query,
             response: aiResult.text,
-            sessionId,
+            sessionId: conversation ? String(conversation.id) : sessionId,
             metadata: {
-                model: aiResult.model
+                model: aiResult.model,
+                conversationId: conversation?.id || null
             },
             clientRequestId
         });
 
         return res.status(200).json({
-            message: aiResult.text
+            message: aiResult.text,
+            conversationId: conversation?.id || null,
+            conversationTitle: persistedTitle
         });
 
     } catch (error) {
         console.error("Erreur poserQuestionAssistantSinovaAIGeneral:", error);
-        return res.status(500).json({
-            message: "Erreur lors de la discussion avec l'assistant SinovaAI",
+        const status = error.statusCode || 500;
+        return res.status(status).json({
+            message: status === 500
+                ? "Erreur lors de la discussion avec l'assistant SinovaAI"
+                : error.message,
             error: error.message
         });
     }

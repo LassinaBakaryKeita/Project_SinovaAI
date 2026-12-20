@@ -67,20 +67,25 @@ export default function VideoDetailSection() {
   const [error, setError] = useState(null);
   const [relatedResources, setRelatedResources] = useState([]);
 
-  const [messages, setMessages] = useState([
-    {
-      role: 'assistant',
-      text: 'Bonjour ! Je suis votre assistant IA. Posez-moi une question sur cette ressource.',
-    },
-  ]);
+  const INITIAL_RESOURCE_MESSAGE = {
+    role: 'assistant',
+    text: 'Bonjour ! Je suis votre assistant IA. Posez-moi une question sur cette ressource — je garde en mémoire notre conversation (quiz, exercices et explications).',
+  };
+
+  const [messages, setMessages] = useState([INITIAL_RESOURCE_MESSAGE]);
   const [input, setInput] = useState('');
   const [isChatLoading, setIsChatLoading] = useState(false);
+  const [conversations, setConversations] = useState([]);
+  const [activeConversationId, setActiveConversationId] = useState(null);
+  const [isConvLoading, setIsConvLoading] = useState(false);
+  const [confirmDeleteConv, setConfirmDeleteConv] = useState(false);
   const scrollRef = useRef(null);
-  const sessionIdRef = useRef(
+  const isAuthenticated = Boolean(localStorage.getItem('token'));
+
+  const makeClientRequestId = () =>
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
       ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
-  );
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
 
@@ -116,6 +121,84 @@ export default function VideoDetailSection() {
     }
   }, [messages]);
 
+  const loadResourceConversationMessages = async (conversationId) => {
+    setIsConvLoading(true);
+    try {
+      const response = await axios.get(`${BASE_URL}/api/user/conversations/${conversationId}`);
+      const loaded = Array.isArray(response.data?.messages) ? response.data.messages : [];
+      const formatted = loaded.map((m) => ({
+        id: m.id,
+        role: m.role === 'USER' ? 'user' : 'assistant',
+        text: m.content
+      }));
+      setActiveConversationId(conversationId);
+      setMessages(formatted.length > 0 ? formatted : [INITIAL_RESOURCE_MESSAGE]);
+      setConfirmDeleteConv(false);
+    } catch (err) {
+      console.error("Erreur chargement conversation ressource:", err);
+    } finally {
+      setIsConvLoading(false);
+    }
+  };
+
+  const fetchResourceConversations = async ({ restoreLatest = false } = {}) => {
+    if (!isAuthenticated || !id) return;
+    try {
+      const response = await axios.get(`${BASE_URL}/api/user/conversations`, {
+        params: { assistantType: 'RESOURCE', videoId: id, limit: 30 }
+      });
+      const list = Array.isArray(response.data?.conversations) ? response.data.conversations : [];
+      setConversations(list);
+
+      if (restoreLatest && list.length > 0) {
+        await loadResourceConversationMessages(list[0].id);
+      } else if (restoreLatest) {
+        setActiveConversationId(null);
+        setMessages([INITIAL_RESOURCE_MESSAGE]);
+      }
+    } catch (err) {
+      console.error("Erreur chargement liste conversations ressource:", err);
+    }
+  };
+
+  // Restaure automatiquement la dernière conversation associée à cette vidéo
+  useEffect(() => {
+    setConfirmDeleteConv(false);
+    if (isAuthenticated && id) {
+      fetchResourceConversations({ restoreLatest: true });
+    } else {
+      setConversations([]);
+      setActiveConversationId(null);
+      setMessages([INITIAL_RESOURCE_MESSAGE]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, BASE_URL, isAuthenticated]);
+
+  const handleNewResourceConversation = () => {
+    setActiveConversationId(null);
+    setMessages([INITIAL_RESOURCE_MESSAGE]);
+    setInput('');
+    setConfirmDeleteConv(false);
+  };
+
+  const handleDeleteResourceConversation = async () => {
+    if (!activeConversationId) return;
+    try {
+      await axios.delete(`${BASE_URL}/api/user/conversations/${activeConversationId}`);
+      const remaining = conversations.filter((c) => c.id !== activeConversationId);
+      setConversations(remaining);
+      setConfirmDeleteConv(false);
+
+      if (remaining.length > 0) {
+        await loadResourceConversationMessages(remaining[0].id);
+      } else {
+        handleNewResourceConversation();
+      }
+    } catch (err) {
+      console.error("Erreur suppression conversation ressource:", err);
+    }
+  };
+
   //  Enregistre le temps de visionnage par petits paquets réguliers
   useEffect(() => {
     let lastSentAt = Date.now();
@@ -150,10 +233,7 @@ export default function VideoDetailSection() {
     setIsChatLoading(true);
 
     try {
-      const clientRequestId =
-        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-          ? crypto.randomUUID()
-          : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      const clientRequestId = makeClientRequestId();
 
       const response = await axios.post(
         `${BASE_URL}/api/user/poserQuestionAssistantSinovaAIRessource`,
@@ -161,7 +241,7 @@ export default function VideoDetailSection() {
           videoId: id,
           message: text.trim(),
           videoData: videoData,
-          sessionId: sessionIdRef.current,
+          conversationId: activeConversationId || undefined,
           clientRequestId
         }
       );
@@ -173,6 +253,11 @@ export default function VideoDetailSection() {
           text: response.data.message || 'Je n\'ai pas pu traiter votre question. Veuillez réessayer.'
         }
       ]);
+
+      if (isAuthenticated && response.data.conversationId) {
+        setActiveConversationId(response.data.conversationId);
+        fetchResourceConversations({ restoreLatest: false });
+      }
 
     } catch (error) {
       console.error("Erreur lors de l'envoi du message:", error);
@@ -377,6 +462,73 @@ export default function VideoDetailSection() {
               </span>
             </div>
           </div>
+
+          {isAuthenticated && (
+            <div className="video-conv-bar">
+              <select
+                className="video-conv-select"
+                value={activeConversationId || ''}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (!val) {
+                    handleNewResourceConversation();
+                  } else {
+                    loadResourceConversationMessages(parseInt(val, 10));
+                  }
+                }}
+                disabled={isChatLoading || isConvLoading}
+                aria-label="Conversations pour cette vidéo"
+              >
+                <option value="">Nouvelle discussion</option>
+                {conversations.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                className="video-conv-btn"
+                onClick={handleNewResourceConversation}
+                disabled={isChatLoading}
+                title="Nouvelle discussion sur cette vidéo"
+              >
+                +
+              </button>
+
+              {activeConversationId && (
+                confirmDeleteConv ? (
+                  <div className="video-conv-confirm">
+                    <button
+                      type="button"
+                      className="video-conv-confirm-yes"
+                      onClick={handleDeleteResourceConversation}
+                    >
+                      OK
+                    </button>
+                    <button
+                      type="button"
+                      className="video-conv-confirm-no"
+                      onClick={() => setConfirmDeleteConv(false)}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="video-conv-btn danger"
+                    onClick={() => setConfirmDeleteConv(true)}
+                    disabled={isChatLoading}
+                    title="Supprimer cette discussion"
+                  >
+                    🗑
+                  </button>
+                )
+              )}
+            </div>
+          )}
 
           <div className="video-assistant-actions">
             {QUICK_ACTIONS.map((a) => (

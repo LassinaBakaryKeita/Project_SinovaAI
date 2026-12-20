@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import axios from '../../api/axiosClient';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -58,14 +58,12 @@ const QUICK_PROMPTS = [
 const INITIAL_MESSAGE = {
   role: 'assistant',
   text:
-    "Bonjour ! Je suis l'Assistant IA Sinova. Quelle technologie souhaitez-vous apprendre aujourd'hui ? Je peux vous recommander des ressources, expliquer des concepts ou créer un quiz personnalisé.",
+    "Bonjour ! Je suis Omsi, l'Assistant IA de SinovaAI. Quelle technologie souhaitez-vous apprendre aujourd'hui ? Je garde le contexte de notre discussion pour répondre à vos questions de suivi et corriger vos exercices.",
 };
 
-// Clé localStorage utilisée pour faire persister l'historique du chat
-// entre les changements de page. Header.jsx doit vider cette même clé
-// lors de la déconnexion (voir handleLogout).
-const CHAT_STORAGE_KEY = 'sinovaai_chat_messages';
-const CHAT_SESSION_KEY = 'sinovaai_chat_session_id';
+// Pointeur local uniquement vers la conversation active (les messages sont
+// désormais persistés côté serveur en base de données PostgreSQL).
+const ACTIVE_CONVERSATION_KEY = 'sinovaai_active_general_conversation_id';
 
 function generateId() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -74,43 +72,36 @@ function generateId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function getOrCreateSessionId() {
+function formatConversationDate(isoDate) {
+  if (!isoDate) return '';
   try {
-    let sessionId = localStorage.getItem(CHAT_SESSION_KEY);
-    if (!sessionId) {
-      sessionId = generateId();
-      localStorage.setItem(CHAT_SESSION_KEY, sessionId);
-    }
-    return sessionId;
-  } catch (e) {
-    return generateId();
+    const date = new Date(isoDate);
+    const now = new Date();
+    const diffMs = now - date;
+    const diffMin = Math.floor(diffMs / 60000);
+    if (diffMin < 1) return "À l'instant";
+    if (diffMin < 60) return `Il y a ${diffMin} min`;
+    const diffHours = Math.floor(diffMin / 60);
+    if (diffHours < 24) return `Il y a ${diffHours} h`;
+    return date.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' });
+  } catch {
+    return '';
   }
-}
-
-function loadStoredMessages() {
-  try {
-    const saved = localStorage.getItem(CHAT_STORAGE_KEY);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
-      }
-    }
-  } catch (e) {
-    console.warn("Impossible de lire l'historique du chat sauvegardé:", e);
-  }
-  return [INITIAL_MESSAGE];
 }
 
 export default function ChatMainSection() {
-  //  On initialise depuis localStorage plutôt que depuis INITIAL_MESSAGE,
-  // pour retrouver la conversation même après avoir changé de page.
-  const [messages, setMessages] = useState(loadStoredMessages);
+  const [conversations, setConversations] = useState([]);
+  const [activeConversationId, setActiveConversationId] = useState(null);
+  const [messages, setMessages] = useState([INITIAL_MESSAGE]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isHistoryLoading, setIsHistoryLoading] = useState(false);
+  const [isMessagesLoading, setIsMessagesLoading] = useState(false);
   const [error, setError] = useState(null);
-  const scrollRef = useRef(null);
+  const [pendingDeleteId, setPendingDeleteId] = useState(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  const scrollRef = useRef(null);
   const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
 
   // Auto-scroll vers le bas
@@ -118,22 +109,112 @@ export default function ChatMainSection() {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [messages]);
+  }, [messages, isLoading]);
 
-  //  Sauvegarde de l'historique à chaque changement, pour qu'il survive
-  // à une navigation vers une autre page.
-  useEffect(() => {
+  const persistActivePointer = (id) => {
     try {
-      localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(messages));
-    } catch (e) {
-      console.warn("Impossible de sauvegarder l'historique du chat:", e);
+      if (id) {
+        localStorage.setItem(ACTIVE_CONVERSATION_KEY, String(id));
+      } else {
+        localStorage.removeItem(ACTIVE_CONVERSATION_KEY);
+      }
+    } catch {
+      // ignore storage errors
     }
-  }, [messages]);
+  };
+
+  const fetchConversationMessages = useCallback(async (conversationId) => {
+    setIsMessagesLoading(true);
+    setError(null);
+    try {
+      const response = await axios.get(`${BASE_URL}/api/user/conversations/${conversationId}`);
+      const loaded = Array.isArray(response.data?.messages) ? response.data.messages : [];
+      const formatted = loaded.map((m) => ({
+        id: m.id,
+        role: m.role === 'USER' ? 'user' : 'assistant',
+        text: m.content
+      }));
+
+      setActiveConversationId(conversationId);
+      persistActivePointer(conversationId);
+      setMessages(formatted.length > 0 ? formatted : [INITIAL_MESSAGE]);
+      setSidebarOpen(false);
+    } catch (err) {
+      console.error("Erreur lors du chargement de la conversation:", err);
+      setError("Impossible de charger cette conversation. Veuillez réessayer.");
+    } finally {
+      setIsMessagesLoading(false);
+    }
+  }, [BASE_URL]);
+
+  const fetchConversations = useCallback(async ({ restoreActive = false } = {}) => {
+    setIsHistoryLoading(true);
+    try {
+      const response = await axios.get(`${BASE_URL}/api/user/conversations`, {
+        params: { assistantType: 'GENERAL', limit: 50 }
+      });
+      const list = Array.isArray(response.data?.conversations) ? response.data.conversations : [];
+      setConversations(list);
+
+      if (restoreActive) {
+        let savedId = null;
+        try {
+          const raw = localStorage.getItem(ACTIVE_CONVERSATION_KEY);
+          if (raw) savedId = parseInt(raw, 10);
+        } catch {
+          savedId = null;
+        }
+
+        if (savedId && list.some((c) => c.id === savedId)) {
+          await fetchConversationMessages(savedId);
+        }
+      }
+    } catch (err) {
+      console.error("Erreur lors du chargement de l'historique:", err);
+      setError("Impossible de charger l'historique des conversations.");
+    } finally {
+      setIsHistoryLoading(false);
+    }
+  }, [BASE_URL, fetchConversationMessages]);
+
+  useEffect(() => {
+    fetchConversations({ restoreActive: true });
+  }, [fetchConversations]);
+
+  const handleNewConversation = () => {
+    setActiveConversationId(null);
+    persistActivePointer(null);
+    setMessages([INITIAL_MESSAGE]);
+    setInput('');
+    setError(null);
+    setPendingDeleteId(null);
+    setSidebarOpen(false);
+  };
+
+  const handleDeleteConversation = async (conversationId) => {
+    try {
+      setError(null);
+      await axios.delete(`${BASE_URL}/api/user/conversations/${conversationId}`);
+      setConversations((prev) => prev.filter((c) => c.id !== conversationId));
+      setPendingDeleteId(null);
+
+      if (activeConversationId === conversationId) {
+        handleNewConversation();
+      }
+    } catch (err) {
+      console.error("Erreur lors de la suppression de la conversation:", err);
+      setError("Impossible de supprimer cette conversation.");
+    }
+  };
 
   const send = async (text) => {
-    if (!text.trim()) return;
+    const trimmed = text.trim();
+    if (!trimmed || isLoading) return;
 
-    setMessages((prev) => [...prev, { role: 'user', text: text.trim() }]);
+    const currentConvId = activeConversationId;
+    const optimisticUserMsg = { role: 'user', text: trimmed };
+
+    setMessages((prev) => [...prev, optimisticUserMsg]);
     setInput('');
     setError(null);
     setIsLoading(true);
@@ -142,8 +223,8 @@ export default function ChatMainSection() {
       const response = await axios.post(
         `${BASE_URL}/api/user/poserQuestionAssistantSinovaAIGeneral`,
         {
-          query: text.trim(),
-          sessionId: getOrCreateSessionId(),
+          query: trimmed,
+          conversationId: currentConvId || undefined,
           clientRequestId: generateId()
         },
         {
@@ -164,18 +245,26 @@ export default function ChatMainSection() {
         }
       ]);
 
-    } catch (error) {
-      console.error("Erreur lors de l'appel à l'assistant:", error);
+      const returnedConvId = response.data.conversationId || currentConvId;
+      if (returnedConvId) {
+        setActiveConversationId(returnedConvId);
+        persistActivePointer(returnedConvId);
+      }
+
+      // Rafraîchit la liste d'historique (nouveau titre, aperçu et date)
+      fetchConversations({ restoreActive: false });
+
+    } catch (err) {
+      console.error("Erreur lors de l'appel à l'assistant:", err);
 
       let errorMessage = "Désolé, une erreur est survenue. Veuillez réessayer plus tard.";
 
-      if (error.response) {
-        errorMessage = error.response.data?.message || errorMessage;
-
-        if (error.response.status === 500) {
+      if (err.response) {
+        errorMessage = err.response.data?.message || errorMessage;
+        if (err.response.status === 500) {
           errorMessage = "Le serveur rencontre un problème. Veuillez réessayer plus tard.";
         }
-      } else if (error.request) {
+      } else if (err.request) {
         errorMessage = "Impossible de contacter le serveur. Vérifiez votre connexion.";
       }
 
@@ -188,7 +277,6 @@ export default function ChatMainSection() {
       ]);
 
       setError(errorMessage);
-
     } finally {
       setIsLoading(false);
     }
@@ -200,111 +288,239 @@ export default function ChatMainSection() {
     }
   };
 
+  const isFreshConversation = messages.length === 1 && !activeConversationId;
+
   return (
-    <div className="chat-main">
-      <div className="chat-main-header">
-        <div className="chat-main-icon">
-          <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
-            <path d="M13 2l2.2 6.8L22 11l-6.8 2.2L13 20l-2.2-6.8L4 11l6.8-2.2L13 2z" fill="rgb(238,99,78)" />
-          </svg>
-        </div>
+    <div className="chat-layout">
+      {/* Overlay mobile */}
+      {sidebarOpen && (
+        <div
+          className="chat-sidebar-overlay"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
 
-        <h1 className="chat-main-title">
-          Assistant IA <span>Sinova</span>
-        </h1>
-
-        <p className="chat-main-subtitle">
-          Votre guide personnel pour apprendre les langages informatiques
-        </p>
-      </div>
-
-      <div className="chat-quick-prompts">
-        {QUICK_PROMPTS.map((p) => (
+      {/* Sidebar historique */}
+      <aside className={`chat-sidebar ${sidebarOpen ? 'open' : ''}`}>
+        <div className="chat-sidebar-top">
           <button
-            key={p.label}
-            className="chat-quick-prompt-btn"
             type="button"
-            onClick={() => send(p.label)}
+            className="chat-new-btn"
+            onClick={handleNewConversation}
             disabled={isLoading}
           >
-            <span className="chat-quick-prompt-label">{p.label}</span>
-            <span className="chat-quick-prompt-icon">{p.icon}</span>
+            <span>+</span> Nouvelle conversation
           </button>
-        ))}
-      </div>
+          <button
+            type="button"
+            className="chat-sidebar-close"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Fermer l'historique"
+          >
+            ✕
+          </button>
+        </div>
 
-      <div className="chat-zone" ref={scrollRef}>
-        {messages.map((m, i) => (
-          <div key={i} className={`chat-message-row ${m.role}`}>
-            {m.role === 'assistant' && (
+        <div className="chat-sidebar-label">Historique</div>
+
+        <div className="chat-history-list">
+          {isHistoryLoading && conversations.length === 0 ? (
+            <div className="chat-history-empty">Chargement…</div>
+          ) : conversations.length === 0 ? (
+            <div className="chat-history-empty">
+              Aucune conversation enregistrée pour le moment.
+            </div>
+          ) : (
+            conversations.map((conv) => (
+              <div
+                key={conv.id}
+                className={`chat-history-item ${activeConversationId === conv.id ? 'active' : ''}`}
+              >
+                <button
+                  type="button"
+                  className="chat-history-item-btn"
+                  onClick={() => fetchConversationMessages(conv.id)}
+                  disabled={isMessagesLoading || isLoading}
+                >
+                  <span className="chat-history-title">{conv.title}</span>
+                  {conv.lastMessagePreview && (
+                    <span className="chat-history-preview">{conv.lastMessagePreview}</span>
+                  )}
+                  <span className="chat-history-meta">{formatConversationDate(conv.updatedAt)}</span>
+                </button>
+
+                {pendingDeleteId === conv.id ? (
+                  <div className="chat-delete-confirm">
+                    <button
+                      type="button"
+                      className="chat-confirm-yes"
+                      onClick={() => handleDeleteConversation(conv.id)}
+                    >
+                      Suppr.
+                    </button>
+                    <button
+                      type="button"
+                      className="chat-confirm-no"
+                      onClick={() => setPendingDeleteId(null)}
+                    >
+                      Annuler
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="chat-history-delete"
+                    title="Supprimer la conversation"
+                    aria-label="Supprimer la conversation"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPendingDeleteId(conv.id);
+                    }}
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="3 6 5 6 21 6" />
+                      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                      <path d="M10 11v6M14 11v6" />
+                      <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                    </svg>
+                  </button>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      </aside>
+
+      {/* Colonne principale */}
+      <div className="chat-main">
+        <div className="chat-mobile-bar">
+          <button
+            type="button"
+            className="chat-history-toggle"
+            onClick={() => setSidebarOpen(true)}
+          >
+            ☰ Historique
+          </button>
+          <button
+            type="button"
+            className="chat-mobile-new"
+            onClick={handleNewConversation}
+          >
+            + Nouveau
+          </button>
+        </div>
+
+        <div className="chat-main-header">
+          <div className="chat-main-icon">
+            <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
+              <path d="M13 2l2.2 6.8L22 11l-6.8 2.2L13 20l-2.2-6.8L4 11l6.8-2.2L13 2z" fill="rgb(238,99,78)" />
+            </svg>
+          </div>
+
+          <h1 className="chat-main-title">
+            Assistant IA <span>Sinova</span>
+          </h1>
+
+          <p className="chat-main-subtitle">
+            Votre guide personnel avec mémoire conversationnelle persistante
+          </p>
+        </div>
+
+        {error && (
+          <div className="chat-error-banner" role="alert">
+            <span>{error}</span>
+            <button type="button" onClick={() => setError(null)} aria-label="Fermer">✕</button>
+          </div>
+        )}
+
+        {isFreshConversation && (
+          <div className="chat-quick-prompts">
+            {QUICK_PROMPTS.map((p) => (
+              <button
+                key={p.label}
+                className="chat-quick-prompt-btn"
+                type="button"
+                onClick={() => send(p.label)}
+                disabled={isLoading}
+              >
+                <span className="chat-quick-prompt-label">{p.label}</span>
+                <span className="chat-quick-prompt-icon">{p.icon}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="chat-zone" ref={scrollRef}>
+          {isMessagesLoading ? (
+            <div className="chat-messages-loading">Chargement de la conversation…</div>
+          ) : (
+            messages.map((m, i) => (
+              <div key={m.id ?? i} className={`chat-message-row ${m.role}`}>
+                {m.role === 'assistant' && (
+                  <div className="chat-bubble-avatar">
+                    <svg width="15" height="15" viewBox="0 0 26 26" fill="none">
+                      <path d="M13 2l2.2 6.8L22 11l-6.8 2.2L13 20l-2.2-6.8L4 11l6.8-2.2L13 2z" fill="rgb(238,99,78)" />
+                    </svg>
+                  </div>
+                )}
+                <div className={`chat-bubble ${m.role}`}>
+                  {m.role === 'assistant' ? (
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                      {m.text}
+                    </ReactMarkdown>
+                  ) : (
+                    m.text
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+
+          {isLoading && (
+            <div className="chat-message-row assistant">
               <div className="chat-bubble-avatar">
                 <svg width="15" height="15" viewBox="0 0 26 26" fill="none">
                   <path d="M13 2l2.2 6.8L22 11l-6.8 2.2L13 20l-2.2-6.8L4 11l6.8-2.2L13 2z" fill="rgb(238,99,78)" />
                 </svg>
               </div>
-            )}
-            <div className={`chat-bubble ${m.role}`}>
-              {m.role === 'assistant' ? (
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                  {m.text}
-                </ReactMarkdown>
-              ) : (
-                m.text
-              )}
-              {m.role === 'assistant' && isLoading && i === messages.length - 1 && (
-                <span className="typing-indicator">
-                  <span className="dot">.</span>
-                  <span className="dot">.</span>
-                  <span className="dot">.</span>
+              <div className="chat-bubble assistant loading">
+                <span className="typing-dots">
+                  <span>•</span>
+                  <span>•</span>
+                  <span>•</span>
                 </span>
-              )}
+              </div>
             </div>
-          </div>
-        ))}
-
-        {isLoading && (
-          <div className="chat-message-row assistant">
-            <div className="chat-bubble-avatar">
-              <svg width="15" height="15" viewBox="0 0 26 26" fill="none">
-                <path d="M13 2l2.2 6.8L22 11l-6.8 2.2L13 20l-2.2-6.8L4 11l6.8-2.2L13 2z" fill="rgb(238,99,78)" />
-              </svg>
-            </div>
-            <div className="chat-bubble assistant loading">
-              <span className="typing-dots">
-                <span>•</span>
-                <span>•</span>
-                <span>•</span>
-              </span>
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className="chat-input-row">
-        <input
-          type="text"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder="Quelle technologie souhaitez-vous apprendre ?"
-          className="chat-input"
-          disabled={isLoading}
-        />
-        <button
-          className="chat-send-btn"
-          type="button"
-          aria-label="Envoyer"
-          onClick={() => send(input)}
-          disabled={isLoading || !input.trim()}
-        >
-          {isLoading ? (
-            <span className="send-spinner">⏳</span>
-          ) : (
-            <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-              <path d="M3 9h12M10 5l4 4-4 4" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
           )}
-        </button>
+        </div>
+
+        <div className="chat-input-row">
+          <input
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Posez votre question ou continuez la discussion..."
+            className="chat-input"
+            disabled={isLoading || isMessagesLoading}
+          />
+          <button
+            className="chat-send-btn"
+            type="button"
+            aria-label="Envoyer"
+            onClick={() => send(input)}
+            disabled={isLoading || isMessagesLoading || !input.trim()}
+          >
+            {isLoading ? (
+              <span className="send-spinner">⏳</span>
+            ) : (
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+                <path d="M3 9h12M10 5l4 4-4 4" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            )}
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -24,12 +24,13 @@ class GeminiService {
     };
   }
 
-  // Répond à une question générale sans contexte de ressource (retourne texte + métadonnées)
-  async poserQuestionSinovaAIGeneralWithMeta(query) {
+  // Répond à une question générale avec mémoire conversationnelle optionnelle
+  async poserQuestionSinovaAIGeneralWithMeta(query, history = [], conversationSummary = null) {
     try {
       this._validateQuery(query);
-      const prompt = this._buildGeneralPrompt(query);
-      const result = await this._askGeminiWithMeta(prompt);
+      const systemInstruction = this._buildGeneralSystemInstruction(conversationSummary);
+      const contents = this._buildContentsFromHistory(history, query);
+      const result = await this._askGeminiWithMeta(contents, 0, 1, { systemInstruction });
       return result;
     } catch (error) {
       console.error("Erreur dans poserQuestionSinovaAIGeneral:", error);
@@ -38,13 +39,13 @@ class GeminiService {
   }
 
   // Répond à une question générale sans contexte de ressource
-  async poserQuestionSinovaAIGeneral(query) {
-    const result = await this.poserQuestionSinovaAIGeneralWithMeta(query);
+  async poserQuestionSinovaAIGeneral(query, history = [], conversationSummary = null) {
+    const result = await this.poserQuestionSinovaAIGeneralWithMeta(query, history, conversationSummary);
     return result.text;
   }
 
-  // Répond à une question en contexte de vidéo (retourne texte + métadonnées)
-  async poserQuestionSinovaAIRessourceWithMeta(video, query) {
+  // Répond à une question en contexte de vidéo avec mémoire conversationnelle optionnelle
+  async poserQuestionSinovaAIRessourceWithMeta(video, query, history = [], conversationSummary = null) {
     try {
       this._validateQuery(query);
       this._validateVideo(video);
@@ -65,8 +66,14 @@ class GeminiService {
         }
       }
 
-      const prompt = this._buildResourcePrompt(metadata, transcript, hasTranscript, query);
-      const result = await this._askGeminiWithMeta(prompt);
+      const systemInstruction = this._buildResourceSystemInstruction(
+        metadata,
+        transcript,
+        hasTranscript,
+        conversationSummary
+      );
+      const contents = this._buildContentsFromHistory(history, query);
+      const result = await this._askGeminiWithMeta(contents, 0, 1, { systemInstruction });
 
       return {
         ...result,
@@ -79,8 +86,45 @@ class GeminiService {
   }
 
   // Répond à une question en contexte de vidéo (avec ou sans transcription)
-  async poserQuestionSinovaAIRessource(video, query) {
-    const result = await this.poserQuestionSinovaAIRessourceWithMeta(video, query);
+  async poserQuestionSinovaAIRessource(video, query, history = [], conversationSummary = null) {
+    const result = await this.poserQuestionSinovaAIRessourceWithMeta(
+      video,
+      query,
+      history,
+      conversationSummary
+    );
+    return result.text;
+  }
+
+  /**
+   * Génère un résumé concis des anciens échanges d'une longue conversation
+   * afin de préserver les informations importantes (quiz générés, concepts
+   * abordés, exercices, erreurs de l'étudiant) sans supprimer l'historique réel.
+   */
+  async summarizeConversation(olderMessages, previousSummary = null) {
+    if (!Array.isArray(olderMessages) || olderMessages.length === 0) return previousSummary || null;
+
+    const transcriptText = olderMessages
+      .filter((m) => m?.content && typeof m.content === "string")
+      .map((m) => `${m.role === "ASSISTANT" ? "Assistant" : "Étudiant"}: ${m.content.trim().slice(0, 1200)}`)
+      .join("\n\n");
+
+    const prompt = `Résume de façon concise et factuelle l'historique suivant d'une conversation pédagogique en informatique.
+Conserve impérativement :
+- Les concepts déjà expliqués et le niveau apparent de l'étudiant
+- Tout quiz, exercice ou code déjà généré (avec les bonnes réponses si présentes)
+- Les questions/erreurs précédentes de l'étudiant
+- Les préférences ou objectifs exprimés
+
+${previousSummary ? `## RÉSUMÉ PRÉCÉDENT\n${previousSummary}\n\n` : ""}## ÉCHANGES À INTÉGRER\n${transcriptText}
+
+Produis un résumé structuré et bref (maximum 250 mots).`;
+
+    const result = await this._askGeminiWithMeta(prompt, 0, 1, {
+      temperature: 0.2,
+      maxOutputTokens: 600
+    });
+
     return result.text;
   }
 
@@ -191,7 +235,126 @@ or
     }
   }
 
-  // Construction du prompt pour une question générale
+  /**
+   * Construit le tableau multi-tours natif Gemini à partir de l'historique
+   * stocké en base de données + le nouveau message utilisateur.
+   */
+  _buildContentsFromHistory(history, query) {
+    const turns = [];
+
+    if (Array.isArray(history)) {
+      for (const msg of history) {
+        if (!msg || typeof msg.content !== "string" || !msg.content.trim()) continue;
+        const role = msg.role === "ASSISTANT" || msg.role === "model" ? "model" : "user";
+        turns.push({
+          role,
+          parts: [{ text: msg.content.trim() }]
+        });
+      }
+    }
+
+    turns.push({
+      role: "user",
+      parts: [{ text: query.trim() }]
+    });
+
+    return turns;
+  }
+
+  // Instructions système pour l'assistant général (avec résumé optionnel pour longues conversations)
+  _buildGeneralSystemInstruction(conversationSummary = null) {
+    const summarySection = conversationSummary
+      ? `
+## CONTEXTE DES ÉCHANGES PRÉCÉDENTS (RÉSUMÉ)
+
+${conversationSummary}
+`
+      : "";
+
+    return `
+${this._getSystemPrompt()}
+${summarySection}
+## INSTRUCTIONS SPÉCIFIQUES
+
+- Maintenez la continuité de la conversation : souvenez-vous des messages précédents (explications, quiz, exercices, exemples de code, réponses de l'étudiant) et interprétez les questions de suivi en fonction de ce contexte.
+- Répondez de manière claire, pédagogique et adaptée au niveau de l'étudiant.
+- Soyez encourageant et bienveillant.
+- Utilisez des exemples concrets si nécessaire.
+- Proposez des exercices ou des ressources complémentaires si pertinent.
+- Si la question est hors sujet, refusez poliment et expliquez que SinovaAI est spécialisé en informatique.
+`;
+  }
+
+  // Instructions système pour l'assistant ressource (préserve TOUJOURS la vidéo + résumé optionnel)
+  _buildResourceSystemInstruction(metadata, transcript, hasTranscript, conversationSummary = null) {
+    let transcriptSection = "";
+    let contextNotice = "";
+
+    if (hasTranscript && transcript) {
+      const maxTranscriptLength = 8000;
+      const truncatedTranscript = transcript.length > maxTranscriptLength
+        ? transcript.substring(0, maxTranscriptLength) + "... (transcription tronquée)"
+        : transcript;
+
+      transcriptSection = `
+## TRANSCRIPTION DE LA VIDÉO
+
+${truncatedTranscript}
+`;
+
+      contextNotice = `
+Utilisez la transcription comme source principale pour répondre aux questions sur cette vidéo.
+`;
+    } else {
+      transcriptSection = `
+## TRANSCRIPTION DE LA VIDÉO
+
+Aucune transcription disponible pour cette vidéo.
+`;
+      contextNotice = `
+Cette vidéo ne possède pas de transcription exploitable. Répondez uniquement à partir du titre, de la description, de la conversation en cours et de vos connaissances en informatique.
+`;
+    }
+
+    const summarySection = conversationSummary
+      ? `
+## CONTEXTE DES ÉCHANGES PRÉCÉDENTS (RÉSUMÉ)
+
+${conversationSummary}
+`
+      : "";
+
+    return `
+${this._getSystemPrompt()}
+
+## CONTEXTE VIDÉO (À CONSERVER SUR TOUTE LA CONVERSATION)
+
+### Titre
+${metadata.title}
+
+### Chaîne
+${metadata.channelTitle}
+
+### Description
+${metadata.description}
+
+### Sous-titres disponibles
+${metadata.hasCaptions ? "Oui" : "Non"}
+${transcriptSection}
+${contextNotice}
+${summarySection}
+## INSTRUCTIONS SPÉCIFIQUES
+
+- Maintenez la continuité de la conversation : souvenez-vous de vos réponses précédentes (quiz générés, exercices, explications, exemples de code) et des réponses de l'étudiant afin de comprendre les messages de suivi (ex: "Voici mes réponses : 1-A, 2-C", "Pourquoi la question 3 est fausse ?").
+- Si une transcription est disponible, utilisez-la comme source principale.
+- Si aucune transcription n'est disponible, basez-vous sur le titre, la description et vos connaissances.
+- Ne confondez jamais cette vidéo avec une autre ressource.
+- Soyez honnête sur ce que vous savez et ce que vous ne savez pas. N'inventez PAS d'informations.
+- Restez pédagogique, encourageant et adapté au niveau de l'étudiant.
+`;
+  }
+
+  // Construction du prompt pour une question générale (conservé pour compatibilité)
   _buildGeneralPrompt(query) {
     return `
 ${this._getSystemPrompt()}

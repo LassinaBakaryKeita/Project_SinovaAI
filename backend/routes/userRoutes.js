@@ -4,6 +4,7 @@ const passport = require("passport");
 const router = express.Router();
 
 const userController = require("../controllers/userController");
+const conversationController = require("../controllers/conversationController");
 const { requireAuth, optionalAuth } = require("../middlewares/authMiddleware");
 
 // Authentification classique
@@ -53,6 +54,13 @@ router.get("/video/details/:id", optionalAuth, userController.getVideoDetails);
 
 //  Nouvelle route : enregistrement du temps de visionnage d'une vidéo
 router.post("/trackTimeSpent", optionalAuth, userController.trackTimeSpent);
+
+// Gestion des conversations persistantes (Omsi & assistant ressource)
+router.get("/conversations", requireAuth, conversationController.listConversations);
+router.post("/conversations", requireAuth, conversationController.createConversation);
+router.get("/conversations/:id", requireAuth, conversationController.getConversation);
+router.patch("/conversations/:id", requireAuth, conversationController.renameConversation);
+router.delete("/conversations/:id", requireAuth, conversationController.deleteConversation);
 
 module.exports = router;
 

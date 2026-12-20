@@ -38,12 +38,12 @@ export default function Header() {
     localStorage.removeItem("userId");
     localStorage.removeItem("userName");
 
-    //  On vide aussi l'historique du chat général : il doit disparaître
-    // à la déconnexion, mais rester intact tant qu'on navigue simplement
-    // entre les pages. La clé doit être strictement identique à celle
-    // utilisée dans ChatMainSection.jsx (CHAT_STORAGE_KEY).
+    // On vide uniquement les pointeurs UI locaux : l'historique des
+    // conversations persiste côté serveur en base de données PostgreSQL
+    // et sera rechargé à la prochaine connexion.
     localStorage.removeItem("sinovaai_chat_messages");
     localStorage.removeItem("sinovaai_chat_session_id");
+    localStorage.removeItem("sinovaai_active_general_conversation_id");
 
     navigate("/");
   };
