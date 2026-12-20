@@ -431,7 +431,7 @@ module.exports.getVideoDetails = async (req, res) => {
 // Assistant IA pour une ressource spécifique (vidéo)
 module.exports.poserQuestionAssistantSinovaAIRessource = async (req, res) => {
     try {
-        const { videoId, message, videoData } = req.body;
+        const { videoId, message, videoData, sessionId, clientRequestId } = req.body;
 
         console.log("Question pour l'assistant ressource:", { videoId, message });
 
@@ -465,15 +465,29 @@ module.exports.poserQuestionAssistantSinovaAIRessource = async (req, res) => {
             }
         };
 
-        const response = await GeminiService.poserQuestionSinovaAIRessource(video, message);
+        const aiResult = await GeminiService.poserQuestionSinovaAIRessourceWithMeta(video, message);
 
-        //  Incrémente le compteur de questions posées pour cette vidéo,
-        // uniquement si l'utilisateur est identifié. "await" pour la même
-        // raison que ci-dessus (fiabilité sur environnement serverless).
-        await TrackingService.incrementQuestionCount(req.userId, videoId);
+        //  Enregistre la question exacte, la réponse et les métadonnées
+        // dans `ai_interaction` tout en incrémentant `user_activity.nombre_question_ia`
+        // de manière atomique (uniquement si l'utilisateur est identifié).
+        // "await" est essentiel sur environnement serverless (Vercel).
+        await TrackingService.logResourceInteraction({
+            userId: req.userId,
+            youtubeVideoId: videoId,
+            videoData,
+            question: message,
+            response: aiResult.text,
+            sessionId,
+            metadata: {
+                model: aiResult.model,
+                hasTranscript: aiResult.hasTranscript,
+                source: "YouTube"
+            },
+            clientRequestId
+        });
 
         return res.status(200).json({
-            message: response
+            message: aiResult.text
         });
 
     } catch (error) {
@@ -488,7 +502,7 @@ module.exports.poserQuestionAssistantSinovaAIRessource = async (req, res) => {
 // Assistant IA général (sans contexte de ressource)
 module.exports.poserQuestionAssistantSinovaAIGeneral = async (req, res) => {
     try {
-        const { query } = req.body;
+        const { query, sessionId, clientRequestId } = req.body;
 
         if (!query || !query.trim()) {
             return res.status(400).json({
@@ -498,10 +512,23 @@ module.exports.poserQuestionAssistantSinovaAIGeneral = async (req, res) => {
 
         console.log("Question pour l'assistant général:", query);
 
-        const response = await GeminiService.poserQuestionSinovaAIGeneral(query);
+        const aiResult = await GeminiService.poserQuestionSinovaAIGeneralWithMeta(query);
+
+        // Enregistre la question exacte, la réponse et les métadonnées dans
+        // `ai_interaction` (type GENERAL) si l'utilisateur est identifié.
+        await TrackingService.logGeneralInteraction({
+            userId: req.userId,
+            question: query,
+            response: aiResult.text,
+            sessionId,
+            metadata: {
+                model: aiResult.model
+            },
+            clientRequestId
+        });
 
         return res.status(200).json({
-            message: response
+            message: aiResult.text
         });
 
     } catch (error) {

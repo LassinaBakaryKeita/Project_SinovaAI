@@ -109,9 +109,161 @@ class TrackingService {
   }
 
   /**
-   * Incrémente le nombre de questions posées à l'assistant IA pour une
-   * vidéo donnée. Si la visite n'a pas encore été enregistrée (cas rare),
-   * on ne fait rien plutôt que de créer une activité incomplète.
+   * Enregistre une interaction avec l'assistant IA lié à une ressource vidéo
+   * dans la table centralisée `ai_interaction`, tout en incrémentant de façon
+   * atomique `user_activity.nombre_question_ia` dans la même transaction.
+   *
+   * - Préserve le texte exact de la question soumise.
+   * - Supporte la concurrence (chaque question = une ligne distincte).
+   * - Supporte l'idempotence via `clientRequestId` (évite les doublons).
+   * - Ne bloque jamais la réponse IA en cas d'erreur de tracking.
+   */
+  async logResourceInteraction({
+    userId,
+    youtubeVideoId,
+    videoData = null,
+    question,
+    response = null,
+    sessionId = null,
+    metadata = null,
+    clientRequestId = null
+  }) {
+    if (!userId || !youtubeVideoId || typeof question !== "string" || !question.trim()) {
+      return null;
+    }
+
+    const cleanSessionId = typeof sessionId === "string" && sessionId.trim() ? sessionId.trim().slice(0, 128) : null;
+    const cleanClientRequestId = typeof clientRequestId === "string" && clientRequestId.trim()
+      ? clientRequestId.trim().slice(0, 128)
+      : null;
+
+    try {
+      const externalId = this._buildExternalId("YouTube", youtubeVideoId);
+      let ressource = await prisma.ressource.findUnique({ where: { externalId } });
+
+      // Si la visite n'a pas encore créé la ressource (ex: requête concurrente),
+      // on l'upsert à partir de videoData pour ne perdre aucune question.
+      if (!ressource && videoData) {
+        ressource = await this._upsertRessource({
+          externalId,
+          titre: videoData.title,
+          description: videoData.description,
+          duree: parseDurationToSeconds(videoData.duration),
+          source: "YouTube",
+          popularity: videoData.popularity,
+          proprietaire: videoData.tag || videoData.ownerName,
+          niveauDifficulte: videoData.level
+        });
+      }
+
+      if (!ressource) return null;
+
+      return await prisma.$transaction(async (tx) => {
+        if (cleanClientRequestId) {
+          const existing = await tx.aiInteraction.findUnique({
+            where: { clientRequestId: cleanClientRequestId }
+          });
+          if (existing) return existing;
+        }
+
+        const activity = await tx.userActivity.upsert({
+          where: { userId_ressourceId: { userId, ressourceId: ressource.id } },
+          update: { dateConsultation: new Date() },
+          create: { userId, ressourceId: ressource.id }
+        });
+
+        const interaction = await tx.aiInteraction.create({
+          data: {
+            userId,
+            ressourceId: ressource.id,
+            userActivityId: activity.id,
+            assistantType: "RESOURCE",
+            sessionId: cleanSessionId,
+            question,
+            response: typeof response === "string" ? response : null,
+            metadata: metadata && typeof metadata === "object" ? metadata : null,
+            clientRequestId: cleanClientRequestId
+          }
+        });
+
+        await tx.userActivity.update({
+          where: { id: activity.id },
+          data: { nombreQuestionIA: { increment: 1 } }
+        });
+
+        return interaction;
+      });
+    } catch (error) {
+      // Conflit d'unicité sur clientRequestId en cas de double soumission concurrente :
+      // la question est déjà enregistrée, on ignore silencieusement sans incrémenter.
+      if (error?.code === "P2002" && cleanClientRequestId) {
+        return prisma.aiInteraction.findUnique({
+          where: { clientRequestId: cleanClientRequestId }
+        }).catch(() => null);
+      }
+
+      console.error("Erreur lors de l'enregistrement de l'interaction IA ressource:", error);
+      return null;
+    }
+  }
+
+  /**
+   * Enregistre une interaction avec l'assistant IA généraliste dans la table
+   * centralisée `ai_interaction`.
+   */
+  async logGeneralInteraction({
+    userId,
+    question,
+    response = null,
+    sessionId = null,
+    metadata = null,
+    clientRequestId = null
+  }) {
+    if (!userId || typeof question !== "string" || !question.trim()) {
+      return null;
+    }
+
+    const cleanSessionId = typeof sessionId === "string" && sessionId.trim() ? sessionId.trim().slice(0, 128) : null;
+    const cleanClientRequestId = typeof clientRequestId === "string" && clientRequestId.trim()
+      ? clientRequestId.trim().slice(0, 128)
+      : null;
+
+    try {
+      if (cleanClientRequestId) {
+        const existing = await prisma.aiInteraction.findUnique({
+          where: { clientRequestId: cleanClientRequestId }
+        });
+        if (existing) return existing;
+      }
+
+      return await prisma.aiInteraction.create({
+        data: {
+          userId,
+          ressourceId: null,
+          userActivityId: null,
+          assistantType: "GENERAL",
+          sessionId: cleanSessionId,
+          question,
+          response: typeof response === "string" ? response : null,
+          metadata: metadata && typeof metadata === "object" ? metadata : null,
+          clientRequestId: cleanClientRequestId
+        }
+      });
+    } catch (error) {
+      if (error?.code === "P2002" && cleanClientRequestId) {
+        return prisma.aiInteraction.findUnique({
+          where: { clientRequestId: cleanClientRequestId }
+        }).catch(() => null);
+      }
+
+      console.error("Erreur lors de l'enregistrement de l'interaction IA générale:", error);
+      return null;
+    }
+  }
+
+  /**
+   * Conservé pour compatibilité descendante : incrémente uniquement le
+   * compteur de questions posées pour une vidéo donnée.
    */
   async incrementQuestionCount(userId, youtubeVideoId) {
     if (!userId || !youtubeVideoId) return;

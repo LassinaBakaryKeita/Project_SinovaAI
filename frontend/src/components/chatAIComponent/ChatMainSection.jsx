@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import axios from 'axios';
+import axios from '../../api/axiosClient';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import './ChatMainSection.css';
@@ -65,6 +65,27 @@ const INITIAL_MESSAGE = {
 // entre les changements de page. Header.jsx doit vider cette même clé
 // lors de la déconnexion (voir handleLogout).
 const CHAT_STORAGE_KEY = 'sinovaai_chat_messages';
+const CHAT_SESSION_KEY = 'sinovaai_chat_session_id';
+
+function generateId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function getOrCreateSessionId() {
+  try {
+    let sessionId = localStorage.getItem(CHAT_SESSION_KEY);
+    if (!sessionId) {
+      sessionId = generateId();
+      localStorage.setItem(CHAT_SESSION_KEY, sessionId);
+    }
+    return sessionId;
+  } catch (e) {
+    return generateId();
+  }
+}
 
 function loadStoredMessages() {
   try {
@@ -121,7 +142,9 @@ export default function ChatMainSection() {
       const response = await axios.post(
         `${BASE_URL}/api/user/poserQuestionAssistantSinovaAIGeneral`,
         {
-          query: text.trim()
+          query: text.trim(),
+          sessionId: getOrCreateSessionId(),
+          clientRequestId: generateId()
         },
         {
           headers: {

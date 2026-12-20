@@ -45,7 +45,7 @@ router.post("/effectuerRecherchePersonnalisee", requireAuth, userController.effe
 //  optionalAuth : /video-detail/:id n'est pas encore protégée côté
 // frontend, donc on ne bloque pas — on trace juste l'activité quand un
 // utilisateur connecté est identifié.
-router.post("/poserQuestionAssistantSinovaAIGeneral", userController.poserQuestionAssistantSinovaAIGeneral);
+router.post("/poserQuestionAssistantSinovaAIGeneral", optionalAuth, userController.poserQuestionAssistantSinovaAIGeneral);
 router.post("/poserQuestionAssistantSinovaAIRessource", optionalAuth, userController.poserQuestionAssistantSinovaAIRessource);
 
 // Détails de la vidéo

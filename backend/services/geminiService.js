@@ -24,21 +24,27 @@ class GeminiService {
     };
   }
 
-  // Répond à une question générale sans contexte de ressource
-  async poserQuestionSinovaAIGeneral(query) {
+  // Répond à une question générale sans contexte de ressource (retourne texte + métadonnées)
+  async poserQuestionSinovaAIGeneralWithMeta(query) {
     try {
       this._validateQuery(query);
       const prompt = this._buildGeneralPrompt(query);
-      const response = await this._askGemini(prompt);
-      return response;
+      const result = await this._askGeminiWithMeta(prompt);
+      return result;
     } catch (error) {
       console.error("Erreur dans poserQuestionSinovaAIGeneral:", error);
       throw new Error(error.message || "Erreur lors de la génération de la réponse");
     }
   }
 
-  // Répond à une question en contexte de vidéo (avec ou sans transcription)
-  async poserQuestionSinovaAIRessource(video, query) {
+  // Répond à une question générale sans contexte de ressource
+  async poserQuestionSinovaAIGeneral(query) {
+    const result = await this.poserQuestionSinovaAIGeneralWithMeta(query);
+    return result.text;
+  }
+
+  // Répond à une question en contexte de vidéo (retourne texte + métadonnées)
+  async poserQuestionSinovaAIRessourceWithMeta(video, query) {
     try {
       this._validateQuery(query);
       this._validateVideo(video);
@@ -60,13 +66,76 @@ class GeminiService {
       }
 
       const prompt = this._buildResourcePrompt(metadata, transcript, hasTranscript, query);
-      const response = await this._askGemini(prompt);
+      const result = await this._askGeminiWithMeta(prompt);
 
-      return response;
+      return {
+        ...result,
+        hasTranscript
+      };
     } catch (error) {
       console.error("Erreur dans poserQuestionSinovaAIRessource:", error);
       throw new Error(error.message || "Erreur lors de la génération de la réponse");
     }
+  }
+
+  // Répond à une question en contexte de vidéo (avec ou sans transcription)
+  async poserQuestionSinovaAIRessource(video, query) {
+    const result = await this.poserQuestionSinovaAIRessourceWithMeta(video, query);
+    return result.text;
+  }
+
+  /**
+   * Classe sémantiquement une requête de recherche pour déterminer si elle
+   * relève de l'informatique, du développement logiciel ou de la tech (FR/EN/etc.).
+   * Utilisé en fallback lorsqu'une requête ne correspond pas aux règles rapides locales.
+   */
+  async classifyComputerScienceQuery(query) {
+    this._validateQuery(query);
+
+    const prompt = `You are a strict topic classifier for SinovaAI, a computer science and software engineering learning platform.
+
+Determine whether the following search query is related to ANY of these domains:
+- Programming languages, frameworks, libraries, packages, SDKs, CLIs (e.g., Nodemailer, Zod, Prisma, Playwright, Celery, etc.)
+- Web, mobile, backend, frontend, APIs, protocols (SMTP, HTTP, gRPC, WebSocket, etc.)
+- Software engineering concepts, architecture, design patterns, refactoring, clean code
+- Testing methodologies (automated testing / test automatisé, unit tests, E2E, TDD, QA, etc.)
+- DevOps, CI/CD, containers, cloud, infrastructure, Linux, Git, deployment
+- Databases, SQL, NoSQL, caching, search engines, ORMs
+- Networking, cybersecurity, cryptography, authentication, DevSecOps
+- AI, machine learning, deep learning, NLP, LLMs, data science, data engineering, algorithms, data structures
+- Developer tools, editors, build tools, package managers, monitoring, observability
+- Operating systems, computer hardware, embedded systems, IoT, robotics, electronics for computing
+
+The query may be in French, English, Arabic, Spanish, or contain typos/abbreviations.
+If the query is genuinely unrelated to computing/IT (e.g., cooking recipes, sports, fashion, celebrity gossip, general history, car repair), return false.
+
+Query: ${JSON.stringify(query.trim())}
+
+Respond ONLY with valid JSON and nothing else:
+{"isComputerScience": true, "category": "short label"}
+or
+{"isComputerScience": false, "category": "non-it"}`;
+
+    const result = await this._askGeminiWithMeta(prompt, 0, 1, {
+      temperature: 0,
+      topP: 1,
+      topK: 1,
+      maxOutputTokens: 120,
+      responseMimeType: "application/json"
+    });
+
+    const cleaned = result.text.replace(/^```json\s*/i, "").replace(/```\s*$/i, "").trim();
+    const parsed = JSON.parse(cleaned);
+
+    if (typeof parsed?.isComputerScience !== "boolean") {
+      throw new Error("Réponse de classification IA invalide");
+    }
+
+    return {
+      isComputerScience: parsed.isComputerScience,
+      category: typeof parsed.category === "string" ? parsed.category : null,
+      model: result.model
+    };
   }
 
   // Validation de la question
@@ -267,17 +336,24 @@ Si un étudiant pose une question hors du domaine de l'informatique, refusez pol
   }
 
   // Appel à l'API Gemini avec gestion des erreurs et fallback entre modèles
-  async _askGemini(prompt, modelIndex = 0, attempt = 1) {
+  async _askGemini(prompt, modelIndex = 0, attempt = 1, configOverride = null) {
+    const result = await this._askGeminiWithMeta(prompt, modelIndex, attempt, configOverride);
+    return result.text;
+  }
+
+  // Version retournant également le nom du modèle effectivement utilisé
+  async _askGeminiWithMeta(prompt, modelIndex = 0, attempt = 1, configOverride = null) {
     const MAX_ATTEMPTS = 3;
     const RETRY_DELAYS = [1000, 3000];
 
     const currentModel = this.models[modelIndex];
+    const config = configOverride ? { ...this.defaultConfig, ...configOverride } : this.defaultConfig;
 
     try {
       const response = await this.client.models.generateContent({
         model: currentModel,
         contents: prompt,
-        config: this.defaultConfig,
+        config,
       });
 
       const text = response?.text || response?.candidates?.[0]?.content?.parts?.[0]?.text;
@@ -290,7 +366,10 @@ Si un étudiant pose une question hors du domaine de l'informatique, refusez pol
         console.log(`Réponse générée via le modèle de secours : ${currentModel}`);
       }
 
-      return text.trim();
+      return {
+        text: text.trim(),
+        model: currentModel
+      };
     } catch (error) {
       const isOverloaded =
         error?.status === 503 ||
@@ -308,7 +387,7 @@ Si un étudiant pose une question hors du domaine de l'informatique, refusez pol
         console.warn(
           `Quota épuisé sur ${currentModel}, bascule sur ${this.models[modelIndex + 1]}...`
         );
-        return this._askGemini(prompt, modelIndex + 1, 1);
+        return this._askGeminiWithMeta(prompt, modelIndex + 1, 1, configOverride);
       }
 
       // Si service surchargé, on réessaie le même modèle
@@ -318,7 +397,7 @@ Si un étudiant pose une question hors du domaine de l'informatique, refusez pol
           `${currentModel} est surchargé (tentative ${attempt}/${MAX_ATTEMPTS}), nouvel essai dans ${delay}ms...`
         );
         await new Promise((resolve) => setTimeout(resolve, delay));
-        return this._askGemini(prompt, modelIndex, attempt + 1);
+        return this._askGeminiWithMeta(prompt, modelIndex, attempt + 1, configOverride);
       }
 
       // Si le modèle actuel est surchargé et qu'un secours existe
@@ -326,7 +405,7 @@ Si un étudiant pose une question hors du domaine de l'informatique, refusez pol
         console.warn(
           `${currentModel} reste indisponible, bascule sur ${this.models[modelIndex + 1]}...`
         );
-        return this._askGemini(prompt, modelIndex + 1, 1);
+        return this._askGeminiWithMeta(prompt, modelIndex + 1, 1, configOverride);
       }
 
       console.error(`Erreur lors de l'appel à Gemini (${currentModel}):`, error);

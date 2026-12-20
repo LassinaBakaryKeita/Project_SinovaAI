@@ -36,6 +36,7 @@ model User {
   activities              UserActivity[]
   searchHistories         SearchHistory[]
   recommendationFeedbacks RecommendationFeedback[]
+  aiInteractions          AiInteraction[]
 }
 
 // RESSOURCE
@@ -60,6 +61,7 @@ model Ressource {
 
   activities              UserActivity[]
   recommendationFeedbacks RecommendationFeedback[]
+  aiInteractions          AiInteraction[]
 
   @@map("ressource")
 }
@@ -80,6 +82,8 @@ model UserActivity {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   ressource Ressource @relation(fields: [ressourceId], references: [id], onDelete: Cascade)
+
+  aiInteractions AiInteraction[]
 
   //  Une seule ligne d'activité par (utilisateur, ressource) : on la
   // met à jour à chaque nouvelle visite plutôt que d'en créer une nouvelle.
@@ -151,4 +155,45 @@ model Technology {
   officialWebsite String
 
   logo String
+}
+
+// AI INTERACTIONS (centralized log for both resource-specific and general assistants)
+
+enum AssistantType {
+  GENERAL
+  RESOURCE
+}
+
+model AiInteraction {
+  id Int @id @default(autoincrement())
+
+  userId Int @map("user_id")
+
+  ressourceId Int? @map("ressource_id")
+
+  userActivityId Int? @map("user_activity_id")
+
+  assistantType AssistantType @map("assistant_type")
+
+  sessionId String? @map("session_id")
+
+  question String @db.Text
+
+  response String? @db.Text
+
+  metadata Json?
+
+  clientRequestId String? @unique @map("client_request_id")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ressource    Ressource?    @relation(fields: [ressourceId], references: [id], onDelete: SetNull)
+  userActivity UserActivity? @relation(fields: [userActivityId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([userId, ressourceId, assistantType])
+  @@index([assistantType, createdAt])
+  @@index([sessionId])
+  @@map("ai_interaction")
 }

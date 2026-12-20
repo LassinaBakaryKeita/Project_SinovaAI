@@ -43,6 +43,7 @@ export default function Header() {
     // entre les pages. La clé doit être strictement identique à celle
     // utilisée dans ChatMainSection.jsx (CHAT_STORAGE_KEY).
     localStorage.removeItem("sinovaai_chat_messages");
+    localStorage.removeItem("sinovaai_chat_session_id");
 
     navigate("/");
   };

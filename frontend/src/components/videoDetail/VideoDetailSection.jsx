@@ -76,6 +76,11 @@ export default function VideoDetailSection() {
   const [input, setInput] = useState('');
   const [isChatLoading, setIsChatLoading] = useState(false);
   const scrollRef = useRef(null);
+  const sessionIdRef = useRef(
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  );
 
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
 
@@ -145,12 +150,19 @@ export default function VideoDetailSection() {
     setIsChatLoading(true);
 
     try {
+      const clientRequestId =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
       const response = await axios.post(
         `${BASE_URL}/api/user/poserQuestionAssistantSinovaAIRessource`,
         {
           videoId: id,
           message: text.trim(),
-          videoData: videoData
+          videoData: videoData,
+          sessionId: sessionIdRef.current,
+          clientRequestId
         }
       );
 
