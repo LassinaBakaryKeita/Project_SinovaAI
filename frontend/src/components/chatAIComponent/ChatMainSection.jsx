@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import axios from '../../api/axiosClient';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { MessageSpeakerButton, VoiceInputButton } from '../voice/VoiceControls';
+import { VoiceConversationBar } from '../voice/VoiceConversationBar';
 import './ChatMainSection.css';
 
 const QUICK_PROMPTS = [
@@ -100,6 +102,9 @@ export default function ChatMainSection() {
   const [error, setError] = useState(null);
   const [pendingDeleteId, setPendingDeleteId] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [voiceLanguage, setVoiceLanguage] = useState('auto');
+  const [voiceModeActive, setVoiceModeActive] = useState(false);
+  const [voiceInputStatus, setVoiceInputStatus] = useState('idle');
 
   const scrollRef = useRef(null);
   const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
@@ -253,6 +258,7 @@ export default function ChatMainSection() {
 
       // Rafraîchit la liste d'historique (nouveau titre, aperçu et date)
       fetchConversations({ restoreActive: false });
+      return assistantReply;
 
     } catch (err) {
       console.error("Erreur lors de l'appel à l'assistant:", err);
@@ -277,6 +283,7 @@ export default function ChatMainSection() {
       ]);
 
       setError(errorMessage);
+      return null;
     } finally {
       setIsLoading(false);
     }
@@ -466,9 +473,15 @@ export default function ChatMainSection() {
                 )}
                 <div className={`chat-bubble ${m.role}`}>
                   {m.role === 'assistant' ? (
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                      {m.text}
-                    </ReactMarkdown>
+                    <>
+                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                        {m.text}
+                      </ReactMarkdown>
+                      <MessageSpeakerButton
+                        messageId={m.id ?? `omsi-${i}`}
+                        text={m.text}
+                      />
+                    </>
                   ) : (
                     m.text
                   )}
@@ -495,22 +508,64 @@ export default function ChatMainSection() {
           )}
         </div>
 
+        <div className="voice-toolbar-row">
+          <select
+            className="voice-lang-select"
+            value={voiceLanguage}
+            onChange={(e) => setVoiceLanguage(e.target.value)}
+            aria-label="Langue de reconnaissance vocale"
+            disabled={voiceModeActive}
+          >
+            <option value="auto">Voix : Auto (FR / EN)</option>
+            <option value="fr">Voix : Français</option>
+            <option value="en">Voix : English</option>
+          </select>
+
+          <button
+            type="button"
+            className={`voice-mode-btn ${voiceModeActive ? 'active' : ''}`}
+            onClick={() => setVoiceModeActive((v) => !v)}
+            disabled={isMessagesLoading}
+          >
+            <span>🎙</span>
+            <span>{voiceModeActive ? 'Quitter le mode vocal' : 'Mode conversation vocale'}</span>
+          </button>
+        </div>
+
+        <VoiceConversationBar
+          active={voiceModeActive}
+          baseUrl={BASE_URL}
+          language={voiceLanguage}
+          onSendVoiceMessage={send}
+          onStop={() => setVoiceModeActive(false)}
+        />
+
         <div className="chat-input-row">
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Posez votre question ou continuez la discussion..."
+            placeholder="Posez votre question ou dictez au micro..."
             className="chat-input"
-            disabled={isLoading || isMessagesLoading}
+            disabled={isLoading || isMessagesLoading || voiceModeActive}
+          />
+          <VoiceInputButton
+            baseUrl={BASE_URL}
+            language={voiceLanguage}
+            disabled={isLoading || isMessagesLoading || voiceModeActive}
+            onTranscribed={(transcript) =>
+              setInput((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript))
+            }
+            onError={(msg) => setError(msg)}
+            onStateChange={setVoiceInputStatus}
           />
           <button
             className="chat-send-btn"
             type="button"
             aria-label="Envoyer"
             onClick={() => send(input)}
-            disabled={isLoading || isMessagesLoading || !input.trim()}
+            disabled={isLoading || isMessagesLoading || voiceInputStatus !== 'idle' || voiceModeActive || !input.trim()}
           >
             {isLoading ? (
               <span className="send-spinner">⏳</span>

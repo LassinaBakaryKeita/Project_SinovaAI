@@ -3,6 +3,8 @@ import { useNavigate, useParams } from 'react-router-dom';
 import axios from '../../api/axiosClient';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { MessageSpeakerButton, VoiceInputButton } from '../voice/VoiceControls';
+import { VoiceConversationBar } from '../voice/VoiceConversationBar';
 import './VideoDetailSection.css';
 
 const SummaryIcon = () => (
@@ -79,6 +81,10 @@ export default function VideoDetailSection() {
   const [activeConversationId, setActiveConversationId] = useState(null);
   const [isConvLoading, setIsConvLoading] = useState(false);
   const [confirmDeleteConv, setConfirmDeleteConv] = useState(false);
+  const [voiceLanguage, setVoiceLanguage] = useState('auto');
+  const [voiceModeActive, setVoiceModeActive] = useState(false);
+  const [voiceInputStatus, setVoiceInputStatus] = useState('idle');
+  const [voiceError, setVoiceError] = useState(null);
   const scrollRef = useRef(null);
   const isAuthenticated = Boolean(localStorage.getItem('token'));
 
@@ -246,11 +252,13 @@ export default function VideoDetailSection() {
         }
       );
 
+      const replyText = response.data.message || 'Je n\'ai pas pu traiter votre question. Veuillez réessayer.';
+
       setMessages((prev) => [
         ...prev,
         {
           role: 'assistant',
-          text: response.data.message || 'Je n\'ai pas pu traiter votre question. Veuillez réessayer.'
+          text: replyText
         }
       ]);
 
@@ -258,6 +266,7 @@ export default function VideoDetailSection() {
         setActiveConversationId(response.data.conversationId);
         fetchResourceConversations({ restoreLatest: false });
       }
+      return replyText;
 
     } catch (error) {
       console.error("Erreur lors de l'envoi du message:", error);
@@ -271,6 +280,7 @@ export default function VideoDetailSection() {
           text: serverMessage || 'Désolé, une erreur est survenue. Veuillez réessayer plus tard.'
         }
       ]);
+      return null;
     } finally {
       setIsChatLoading(false);
     }
@@ -530,6 +540,45 @@ export default function VideoDetailSection() {
             </div>
           )}
 
+          <div className="voice-toolbar-row" style={{ padding: '0 2px' }}>
+            <select
+              className="voice-lang-select"
+              value={voiceLanguage}
+              onChange={(e) => setVoiceLanguage(e.target.value)}
+              aria-label="Langue vocale"
+              disabled={voiceModeActive}
+            >
+              <option value="auto">Voix : Auto</option>
+              <option value="fr">FR</option>
+              <option value="en">EN</option>
+            </select>
+
+            <button
+              type="button"
+              className={`voice-mode-btn ${voiceModeActive ? 'active' : ''}`}
+              onClick={() => setVoiceModeActive((v) => !v)}
+              disabled={isConvLoading}
+            >
+              <span>🎙</span>
+              <span>{voiceModeActive ? 'Arrêter' : 'Mode vocal'}</span>
+            </button>
+          </div>
+
+          {voiceError && (
+            <div className="chat-error-banner" role="alert">
+              <span>{voiceError}</span>
+              <button type="button" onClick={() => setVoiceError(null)} aria-label="Fermer">✕</button>
+            </div>
+          )}
+
+          <VoiceConversationBar
+            active={voiceModeActive}
+            baseUrl={BASE_URL}
+            language={voiceLanguage}
+            onSendVoiceMessage={sendMessage}
+            onStop={() => setVoiceModeActive(false)}
+          />
+
           <div className="video-assistant-actions">
             {QUICK_ACTIONS.map((a) => (
               <button
@@ -549,9 +598,15 @@ export default function VideoDetailSection() {
             {messages.map((m, i) => (
               <div key={i} className={`video-chat-bubble ${m.role}`}>
                 {m.role === 'assistant' ? (
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                    {m.text}
-                  </ReactMarkdown>
+                  <>
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                      {m.text}
+                    </ReactMarkdown>
+                    <MessageSpeakerButton
+                      messageId={m.id ?? `res-${i}`}
+                      text={m.text}
+                    />
+                  </>
                 ) : (
                   m.text
                 )}
@@ -570,18 +625,30 @@ export default function VideoDetailSection() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !isChatLoading) {
+                if (e.key === 'Enter' && !isChatLoading && voiceInputStatus === 'idle') {
                   sendMessage(input);
                 }
               }}
-              placeholder="Posez votre question..."
-              disabled={isChatLoading}
+              placeholder="Posez votre question ou dictez..."
+              disabled={isChatLoading || voiceModeActive}
+            />
+            <VoiceInputButton
+              compact
+              baseUrl={BASE_URL}
+              language={voiceLanguage}
+              disabled={isChatLoading || voiceModeActive}
+              onTranscribed={(transcript) => {
+                setVoiceError(null);
+                setInput((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript));
+              }}
+              onError={(msg) => setVoiceError(msg)}
+              onStateChange={setVoiceInputStatus}
             />
             <button
               type="button"
               className="video-assistant-send-btn"
               onClick={() => sendMessage(input)}
-              disabled={isChatLoading || !input.trim()}
+              disabled={isChatLoading || voiceInputStatus !== 'idle' || voiceModeActive || !input.trim()}
               aria-label="Envoyer"
             >
               <SendIcon />

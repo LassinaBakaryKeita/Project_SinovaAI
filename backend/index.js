@@ -18,7 +18,7 @@ connectDB();
 
 // Middlewares
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: "6mb" }));
 
 
 // Configuration de la session utilisée par Passport

@@ -182,6 +182,102 @@ or
     };
   }
 
+  /**
+   * Transcrit un enregistrement audio (base64) en texte via Gemini Multimodal.
+   * Supporte le français, l'anglais et la terminologie informatique/code.
+   * Aucun fichier audio n'est écrit sur disque ni persisté en base.
+   */
+  async transcribeAudio({ audioBase64, mimeType, language = "auto" }) {
+    const ALLOWED_AUDIO_MIMES = new Set([
+      "audio/webm",
+      "audio/mp4",
+      "audio/m4a",
+      "audio/aac",
+      "audio/ogg",
+      "audio/mpeg",
+      "audio/mp3",
+      "audio/wav",
+      "audio/x-wav"
+    ]);
+    const MAX_AUDIO_BYTES = 4 * 1024 * 1024; // 4 MB (compatible limite Vercel serverless)
+
+    if (!audioBase64 || typeof audioBase64 !== "string") {
+      const err = new Error("Données audio manquantes.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    // Retire un éventuel préfixe data URL ("data:audio/webm;codecs=opus;base64,...")
+    const cleanBase64 = audioBase64.replace(/^data:[^,]+,/, "").trim();
+    if (!cleanBase64) {
+      const err = new Error("Enregistrement audio vide.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const estimatedBytes = Buffer.byteLength(cleanBase64, "base64");
+    if (estimatedBytes === 0) {
+      const err = new Error("Enregistrement audio vide.");
+      err.statusCode = 400;
+      throw err;
+    }
+    if (estimatedBytes > MAX_AUDIO_BYTES) {
+      const err = new Error("L'enregistrement audio dépasse la taille maximale autorisée (4 Mo).");
+      err.statusCode = 413;
+      throw err;
+    }
+
+    const baseMime = typeof mimeType === "string"
+      ? mimeType.split(";")[0].trim().toLowerCase()
+      : "";
+
+    if (!ALLOWED_AUDIO_MIMES.has(baseMime)) {
+      const err = new Error(`Format audio non pris en charge : ${mimeType || "inconnu"}.`);
+      err.statusCode = 415;
+      throw err;
+    }
+
+    const langInstruction =
+      language === "fr"
+        ? "The speaker is primarily speaking French (possibly with English technical/IT terms)."
+        : language === "en"
+          ? "The speaker is primarily speaking English."
+          : "Automatically detect the spoken language (typically French or English, possibly with IT/programming terminology).";
+
+    const contents = [
+      {
+        role: "user",
+        parts: [
+          {
+            inlineData: {
+              data: cleanBase64,
+              mimeType: baseMime
+            }
+          },
+          {
+            text: `Transcribe the spoken audio accurately into clean, punctuated text.
+${langInstruction}
+Preserve programming terms, library names, and quiz answers accurately (e.g., "1-A, 2-C", "list comprehension", "Nodemailer").
+Return ONLY the exact transcription text with no commentary, no quotes, and no timestamps. If the audio contains no intelligible speech, return an empty string.`
+          }
+        ]
+      }
+    ];
+
+    const result = await this._askGeminiWithMeta(contents, 0, 1, {
+      temperature: 0,
+      topP: 1,
+      topK: 1,
+      maxOutputTokens: 1024
+    });
+
+    return {
+      transcript: result.text.trim(),
+      model: result.model,
+      language
+    };
+  }
+
   // Validation de la question
   _validateQuery(query) {
     if (!query || typeof query !== "string" || !query.trim()) {

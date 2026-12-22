@@ -5,6 +5,7 @@ const router = express.Router();
 
 const userController = require("../controllers/userController");
 const conversationController = require("../controllers/conversationController");
+const voiceController = require("../controllers/voiceController");
 const { requireAuth, optionalAuth } = require("../middlewares/authMiddleware");
 
 // Authentification classique
@@ -61,6 +62,9 @@ router.post("/conversations", requireAuth, conversationController.createConversa
 router.get("/conversations/:id", requireAuth, conversationController.getConversation);
 router.patch("/conversations/:id", requireAuth, conversationController.renameConversation);
 router.delete("/conversations/:id", requireAuth, conversationController.deleteConversation);
+
+// Transcription vocale (Speech-to-Text via Gemini Multimodal)
+router.post("/voice/transcribe", optionalAuth, voiceController.transcribeVoice);
 
 module.exports = router;
 
